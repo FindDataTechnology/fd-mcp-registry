@@ -4054,6 +4054,41 @@ def _egress_pool_gauges(pool) -> dict[str, int]:
     }
 
 
+def _egress_pool_details(pool) -> tuple[dict[str, int], float]:
+    """Busy/idle counts keyed by pooled origin, plus the age of the oldest busy connection.
+
+    A saturated pool tells you "100 connections are busy" but not *which upstream*
+    holds them, so the 2026-11-28 leak could only be stopped by restarting the
+    process. This keeps the per-origin split as a gauge so the culprit is visible
+    while the pool is still saturating, not after.
+
+    Age is the other half: a connection that has been checked out for hours is a
+    leak, while a burst of freshly opened ones is just traffic.
+    """
+    detail: dict[str, int] = {}
+    oldest_busy = 0.0
+    loop_time = time.monotonic()
+    for conn in list(getattr(pool, "connections", ()) or ()):
+        # httpcore exposes the target as ``_origin`` (Origin namedtuple). Fall
+        # back to a constant so an upstream library rename degrades to "unknown"
+        # rather than dropping the whole gauge.
+        origin = getattr(conn, "_origin", None)
+        target = str(getattr(origin, "origin", None) or origin or "unknown")
+        state = "idle" if getattr(conn, "is_idle", lambda: False)() else "busy"
+        key = f'{{origin="{_label_escape(target)}",state="{state}"}}'
+        detail[key] = detail.get(key, 0) + 1
+        if state == "busy":
+            started = getattr(conn, "_idle_started", None) or getattr(conn, "_started_at", None)
+            if isinstance(started, (int, float)):
+                oldest_busy = max(oldest_busy, loop_time - started)
+    return detail, oldest_busy
+
+
+def _label_escape(value: str) -> str:
+    """Prometheus label values may not carry an unescaped backslash or quote."""
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+
+
 @app.get("/metrics")
 async def metrics():
     """Prometheus text exposition for the shared egress connection pool.
@@ -4091,6 +4126,7 @@ async def metrics():
 
         pool = shared_guarded_async_client(profile=EGRESS_UPSTREAM_PROFILE)._transport._pool
         gauges = _egress_pool_gauges(pool)
+        detail, oldest_busy = _egress_pool_details(pool)
         max_conn = gauges["max_connections"]
         waiting = gauges["waiting_requests"]
         idle = gauges["idle_connections"]
@@ -4107,8 +4143,15 @@ async def metrics():
         f"mcp_egress_pool_waiting_requests {waiting}",
         f"mcp_egress_pool_idle_connections {idle}",
         f"mcp_egress_pool_connections_total {gauges['connections_total']}",
-        "mcp_egress_pool_available 1",
+        f"mcp_egress_pool_busy_oldest_seconds {oldest_busy:.1f}",
+        "# HELP mcp_egress_pool_connections_by_origin Pooled connections split by origin and state.",
+        "# TYPE mcp_egress_pool_connections_by_origin gauge",
     ]
+    lines.extend(
+        f"mcp_egress_pool_connections_by_origin{labels} {count}"
+        for labels, count in sorted(detail.items())
+    )
+    lines.append("mcp_egress_pool_available 1")
     return PlainTextResponse("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")
 
 
