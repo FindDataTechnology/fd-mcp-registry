@@ -4083,20 +4083,28 @@ def _egress_pool_gauges(pool) -> dict[str, int]:
     }
 
 
+#: First moment each origin was seen with busy connections. httpcore keeps no
+#: checkout timestamp (``_idle_started`` is None), so the age has to be observed
+#: here rather than read off the connection object.
+_BUSY_SINCE: dict[str, float] = {}
+
+
 def _egress_pool_details(pool) -> tuple[dict[str, int], float]:
-    """Busy/idle counts keyed by pooled origin, plus the age of the oldest busy connection.
+    """Busy/idle counts keyed by pooled origin, plus how long an origin has been busy.
 
     A saturated pool tells you "100 connections are busy" but not *which upstream*
-    holds them, so the 2026-11-28 leak could only be stopped by restarting the
+    holds them, so the 2026-11-28 leaks could only be stopped by restarting the
     process. This keeps the per-origin split as a gauge so the culprit is visible
     while the pool is still saturating, not after.
 
-    Age is the other half: a connection that has been checked out for hours is a
-    leak, while a burst of freshly opened ones is just traffic.
+    The age is measured by observation: httpcore's connection objects carry no
+    checkout timestamp, so the first scrape that sees an origin with any busy
+    connection records the time. An origin that keeps busy connections for
+    minutes is leaking; one that drains between scrapes keeps resetting to zero,
+    which is ordinary traffic.
     """
     detail: dict[str, int] = {}
-    oldest_busy = 0.0
-    loop_time = time.monotonic()
+    now = time.monotonic()
     for conn in list(getattr(pool, "connections", ()) or ()):
         # httpcore exposes the target as ``_origin`` (Origin namedtuple). Fall
         # back to a constant so an upstream library rename degrades to "unknown"
@@ -4106,11 +4114,31 @@ def _egress_pool_details(pool) -> tuple[dict[str, int], float]:
         state = "idle" if getattr(conn, "is_idle", lambda: False)() else "busy"
         key = f'{{origin="{_label_escape(target)}",state="{state}"}}'
         detail[key] = detail.get(key, 0) + 1
-        if state == "busy":
-            started = getattr(conn, "_idle_started", None) or getattr(conn, "_started_at", None)
-            if isinstance(started, (int, float)):
-                oldest_busy = max(oldest_busy, loop_time - started)
+
+    busy_origins = {
+        raw
+        for raw in _busy_origins(pool)
+    }
+    for gone in set(_BUSY_SINCE) - busy_origins:
+        # Draining between scrapes means the busy connections were real work, not
+        # a leak; drop the clock so the value falls back to zero.
+        del _BUSY_SINCE[gone]
+    for origin in busy_origins:
+        _BUSY_SINCE.setdefault(origin, now)
+
+    oldest_busy = max((now - since for since in _BUSY_SINCE.values()), default=0.0)
     return detail, oldest_busy
+
+
+def _busy_origins(pool) -> set[str]:
+    """Origins that currently hold at least one non-idle connection."""
+    out: set[str] = set()
+    for conn in list(getattr(pool, "connections", ()) or ()):
+        if getattr(conn, "is_idle", lambda: False)():
+            continue
+        origin = getattr(conn, "_origin", None)
+        out.add(str(getattr(origin, "origin", None) or origin or "unknown"))
+    return out
 
 
 def _label_escape(value: str) -> str:
