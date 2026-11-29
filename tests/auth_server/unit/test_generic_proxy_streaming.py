@@ -471,3 +471,89 @@ def test_sse_event_complete_detects_both_line_endings():
     assert server_module._sse_event_complete(b"data: {}\r\n\r\n")
     assert not server_module._sse_event_complete(b"data: {}")
     assert not server_module._sse_event_complete(b"")
+
+
+# ---------------------------------------------------------------------------
+# A NON-SSE upstream that stalls mid-body must not hold the connection.
+#
+# The SSE half of the 2026-11-28 fix was not enough. A chunked
+# application/json response whose producer stops writing parks the read until
+# the whole-request timeout fires, and MCP_PROXY_TIMEOUT is 600 in production:
+# ten minutes of a checked-out pooled connection per stalled call, which is how
+# the egress pool filled at roughly ten connections a minute.
+# ---------------------------------------------------------------------------
+
+
+class _StallingJSONResponse:
+    """Sends a partial JSON body, then goes quiet while holding the socket."""
+
+    headers = {"content-type": "application/json"}
+
+    def __init__(self, first_chunk: bytes, hold_seconds: float = 30.0):
+        self._first = first_chunk
+        self._hold = hold_seconds
+
+    async def aiter_bytes(self, chunk_size: int = 65536):
+        yield self._first
+        await asyncio.sleep(self._hold)  # never completes, never errors
+
+
+@pytest.mark.asyncio
+async def test_read_bounded_releases_a_stalled_non_sse_upstream():
+    """A mid-body stall raises 504 promptly instead of waiting for the request timeout."""
+    response = _StallingJSONResponse(b'{"jsonrpc":"2.0","id":1,"resu')
+
+    start = asyncio.get_running_loop().time()
+    with pytest.raises(HTTPException) as excinfo:
+        await server_module._read_bounded(response, 1024 * 1024, per_read_timeout=0.2)
+    elapsed = asyncio.get_running_loop().time() - start
+
+    assert excinfo.value.status_code == 504
+    # The fixture holds for 30s; returning in well under that proves the
+    # per-read bound fired rather than the whole-request timeout.
+    assert elapsed < 5.0
+
+
+@pytest.mark.asyncio
+async def test_read_bounded_without_per_read_timeout_still_reads_to_eof():
+    """Omitting the bound keeps the old behaviour (used by callers that opted out)."""
+    out = await asyncio.wait_for(
+        server_module._read_bounded(_JSONResponse(b'{"ok":true}'), 1024 * 1024), timeout=5.0
+    )
+
+    assert out == b'{"ok":true}'
+
+
+@pytest.mark.asyncio
+async def test_read_bounded_per_read_timeout_does_not_truncate_a_progressing_stream():
+    """A slow but steadily progressing body must still complete in full."""
+
+    class _SlowButProgressing:
+        headers = {"content-type": "application/json"}
+
+        async def aiter_bytes(self, chunk_size: int = 65536):
+            for part in (b"a" * 100, b"b" * 100, b"c" * 100):
+                await asyncio.sleep(0.05)
+                yield part
+
+    out = await server_module._read_bounded(
+        _SlowButProgressing(), 1024 * 1024, per_read_timeout=0.5
+    )
+
+    assert len(out) == 300
+
+
+@pytest.mark.asyncio
+async def test_read_bounded_byte_cap_wins_over_the_stall_bound():
+    """The 413 size guard is unaffected by the new per-read timeout."""
+
+    class _TooBig:
+        headers = {"content-type": "application/json"}
+
+        async def aiter_bytes(self, chunk_size: int = 65536):
+            yield b"x" * 4096
+
+    with pytest.raises(HTTPException) as excinfo:
+        await server_module._read_bounded(_TooBig(), 1024, per_read_timeout=5.0)
+
+    assert excinfo.value.status_code == 413

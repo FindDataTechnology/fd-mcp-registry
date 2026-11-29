@@ -1058,6 +1058,35 @@ def _read_mcp_proxy_max_body_bytes() -> int:
     return max(candidate, minimum_bytes)
 
 
+def _read_mcp_proxy_read_chunk_timeout() -> float | None:
+    """Upper bound on a single body chunk read from an egress upstream.
+
+    ``MCP_PROXY_TIMEOUT`` bounds the WHOLE request and is deliberately large
+    (600 in production) so long-running tool calls can finish. That is the wrong
+    bound for a stall: an upstream that stops writing mid-body keeps the pooled
+    connection checked out for the entire window, which is how the 2026-11-28
+    egress-pool exhaustion compounded (10 checks out per minute, 100 slots,
+    ~10 minutes to full).
+
+    An MCP response is a single JSON-RPC message, delivered in one or a few
+    chunks; nothing legitimate goes quiet for a minute in the middle of one.
+    ``MCP_PROXY_READ_CHUNK_TIMEOUT`` defaults to 60s and can be set to 0 to
+    disable the bound and fall back to the whole-request timeout.
+    """
+    default_timeout = 60.0
+    raw = os.getenv("MCP_PROXY_READ_CHUNK_TIMEOUT")
+    if not raw:
+        return default_timeout
+    try:
+        value = float(raw)
+    except ValueError:
+        logger.warning(
+            f"Invalid MCP_PROXY_READ_CHUNK_TIMEOUT={raw!r}; using default {default_timeout}"
+        )
+        return default_timeout
+    return value if value > 0 else None
+
+
 def _read_mcp_proxy_timeout() -> float:
     """Read the upstream MCP proxy timeout in seconds.
 
@@ -7792,6 +7821,7 @@ async def _read_bounded(
     max_bytes: int,
     *,
     content_type: str | None = None,
+    per_read_timeout: float | None = None,
 ) -> bytes:
     """Read upstream body in chunks, enforcing an upper size bound.
 
@@ -7811,11 +7841,39 @@ async def _read_bounded(
     the stream open afterwards is its own concern, not ours to wait on.
     ``_probe_mcp_endpoint`` already avoids the same trap by never reading the
     body -- this is that lesson applied to the proxy path.
+
+    The SSE half of that fix is not enough on its own. A NON-SSE upstream can
+    stall mid-body just as easily (a chunked ``application/json`` response whose
+    producer stops writing while holding the socket open). The read then blocks
+    until the client's own read timeout fires, and with ``MCP_PROXY_TIMEOUT`` set
+    to 600 that is ten minutes of a checked-out connection per stalled call.
+    ``per_read_timeout`` bounds each individual chunk so such a stall releases
+    the connection promptly without capping the total duration of a legitimately
+    slow but progressing stream.
+
+    Raises HTTPException(413) if total bytes exceed max_bytes, and
+    HTTPException(504) if a single chunk takes longer than ``per_read_timeout``.
     """
     is_sse = _is_sse_content_type(content_type or response.headers.get("content-type", ""))
     size = 0
     chunks: list[bytes] = []
-    async for chunk in response.aiter_bytes(chunk_size=64 * 1024):
+    iterator = response.aiter_bytes(chunk_size=64 * 1024).__aiter__()
+    while True:
+        try:
+            if per_read_timeout and per_read_timeout > 0:
+                chunk = await asyncio.wait_for(anext(iterator), timeout=per_read_timeout)
+            else:
+                chunk = await anext(iterator)
+        except StopAsyncIteration:
+            break
+        except TimeoutError:
+            raise HTTPException(
+                status_code=504,
+                detail=(
+                    "Upstream stopped sending mid-body for "
+                    f"{per_read_timeout:g}s; releasing the connection."
+                ),
+            ) from None
         size += len(chunk)
         if size > max_bytes:
             raise HTTPException(
@@ -9010,6 +9068,7 @@ async def mcp_proxy(
     filter_enabled = _read_mcp_filter_enabled()
     max_body_bytes = _read_mcp_proxy_max_body_bytes()
     proxy_timeout = _read_mcp_proxy_timeout()
+    read_chunk_timeout = _read_mcp_proxy_read_chunk_timeout()
 
     # Ingress-auth policy (issue #1266): client auth headers authenticate the
     # caller to the gateway and are stripped on egress. The ONLY exception is
@@ -9548,6 +9607,7 @@ async def mcp_proxy(
                 upstream_response,
                 max_body_bytes,
                 content_type=upstream_response.headers.get("content-type"),
+                per_read_timeout=read_chunk_timeout,
             )
             status_code = upstream_response.status_code
             content_type = upstream_response.headers.get("content-type", "application/json")
@@ -10512,6 +10572,10 @@ async def generic_proxy(
     # _merge_generic_upstream_headers, so legitimate credentials still reach the backend.
     forward_headers = _strip_generic_internal_headers(forward_headers)
     verify = _generic_tls_verify()
+    # Same mid-body stall bound as the MCP proxy hop: a generic upstream that
+    # stops writing must not hold a pooled connection for the whole request
+    # timeout window.
+    read_chunk_timeout = _read_mcp_proxy_read_chunk_timeout()
     # Streaming is read from the SIGNED token claim (bound at /validate from the
     # server-set X-Generic-Streaming marker), never a forgeable inbound header.
     streaming = bool(claims.get("streaming"))
@@ -10610,6 +10674,7 @@ async def generic_proxy(
                         upstream_response,
                         max_body_bytes,
                         content_type=upstream_response.headers.get("content-type"),
+                        per_read_timeout=read_chunk_timeout,
                     )
                     status_code = upstream_response.status_code
                     content_type = upstream_response.headers.get(
