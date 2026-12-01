@@ -352,7 +352,7 @@ async def _probe_agent_backend_health(
             # here and reachable there made the two paths disagree about one
             # backend, which on the periodic sweep flips the agent between
             # healthy and unhealthy every beat and regenerates nginx each time.
-            if response.status_code == 200:  # NEGATIVE CONTROL
+            if response.status_code in HEALTHY_AGENT_STATUS_CODES:
                 status_label = "healthy"
                 detail = (
                     None
