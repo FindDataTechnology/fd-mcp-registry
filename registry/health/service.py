@@ -348,6 +348,10 @@ class HealthMonitoringService:
         self._cache_timestamp = 0
         self._cache_ttl = settings.websocket_cache_ttl_seconds
 
+        # Agent sweep throttle (periodic-agent-health): the loop ticks on the
+        # main beat, but the agent sweep may run on its own (longer) cadence.
+        self._last_agent_check: float = 0.0
+
     async def _check_secret_key_persistence(self):
         """Warn if servers have encrypted credentials but SECRET_KEY is auto-generated."""
         if os.environ.get("SECRET_KEY"):
@@ -475,6 +479,7 @@ class HealthMonitoringService:
         while True:
             try:
                 await self._perform_health_checks()
+                await self._perform_agent_health_checks()
                 await asyncio.sleep(settings.health_check_interval_seconds)
             except asyncio.CancelledError:
                 logger.info("Health check task cancelled")
@@ -482,6 +487,85 @@ class HealthMonitoringService:
             except Exception as e:
                 logger.error(f"Error in health check loop type={type(e).__name__}")
                 await asyncio.sleep(60)  # Wait a minute before retrying
+
+    async def _perform_agent_health_checks(self) -> None:
+        """Re-probe every enabled A2A agent's backend on the health-check beat.
+
+        Until this existed the loop above covered MCP servers only (see the
+        docstring on ``_refresh_agent_health``): an agent's health_status was
+        written once by the register/toggle route and never revisited, so a seat
+        whose backend died kept reading "healthy" and kept its nginx route.
+        Measured 2026-12-01: 30 of 33 enabled a2a agents had a check older than
+        seven days, and two of those backends were already dead.
+
+        A status change marks nginx dirty, which is what actually withdraws or
+        restores the route — the generator already skips non-healthy agents.
+
+        Controlled by ``agent_health_check_enabled`` (default on) and paced by
+        ``agent_health_check_interval_seconds`` (0 = follow the main beat).
+        Best-effort per agent: one unreachable backend must not stop the sweep.
+        """
+        if not settings.agent_health_check_enabled:
+            return
+
+        if self._last_agent_check and (
+            time() - self._last_agent_check < self._agent_check_cadence()
+        ):
+            return
+        self._last_agent_check = time()
+
+        from ..services.agent_service import agent_service
+
+        try:
+            enabled_paths = await agent_service.get_enabled_agents()
+        except Exception as e:
+            logger.error(f"Agent health sweep could not list enabled agents: {e}")
+            return
+        if not enabled_paths:
+            return
+
+        status_changed = False
+        for path in enabled_paths:
+            try:
+                agent_card = await agent_service.get_agent_info(path)
+                if not agent_card:
+                    continue
+                if (getattr(agent_card, "supported_protocol", "") or "").lower() != "a2a":
+                    continue
+                from ..api.agent_routes import _probe_agent_backend_health
+
+                result = await _probe_agent_backend_health(path, agent_card)
+                previous = getattr(agent_card, "health_status", None)
+                new_status = result["status"]
+                await agent_service.update_agent(
+                    path,
+                    {
+                        "health_status": new_status,
+                        "last_health_check": result["last_checked"],
+                    },
+                )
+                if previous != new_status:
+                    status_changed = True
+                    logger.warning(
+                        f"Agent '{path}' health changed {previous!r} -> {new_status!r} "
+                        f"(backend {result.get('health_check_url')})"
+                    )
+            except Exception as e:
+                logger.warning(f"Agent health probe failed for '{path}': {e}")
+
+        if status_changed:
+            try:
+                from registry.core.nginx_service import nginx_reload_scheduler
+
+                nginx_reload_scheduler.mark_dirty()
+                logger.info("Nginx config marked dirty due to agent health changes")
+            except Exception as e:
+                logger.error(f"Failed to mark nginx dirty after agent health change: {e}")
+
+    def _agent_check_cadence(self) -> int:
+        """Agent sweep cadence: explicit override, else the main health beat."""
+        override = settings.agent_health_check_interval_seconds
+        return override if override and override > 0 else settings.health_check_interval_seconds
 
     async def _perform_health_checks(self):
         """Perform health checks on all enabled services."""

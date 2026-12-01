@@ -511,6 +511,19 @@ class Settings(BaseSettings):
     )
     health_check_timeout_seconds: int = 2  # Very fast timeout for user-driven actions
 
+    # A2A agent health checks (periodic-agent-health). Until this existed the
+    # background loop covered MCP servers ONLY: an agent's health_status was
+    # written once by the toggle/register route and never revisited, so a seat
+    # whose backend died months ago still read "healthy" and kept an nginx
+    # route. Measured 2026-12-01: 30 of 33 enabled a2a agents had a health
+    # check older than 7 days, and 2 of those backends were already dead.
+    # Follows health_check_interval_seconds unless overridden; 0 disables.
+    agent_health_check_interval_seconds: int = (
+        0  # 0 = follow health_check_interval_seconds
+    )
+    agent_health_check_enabled: bool = True  # set false to keep the old behaviour
+
+
     # Supply spine replica mode (add-supply-store-unification, registry side).
     # SPINE_REPLICA_MODE=1 switches the registration repositories (mcp
     # servers + skills) to spine-replica implementations: reads serve a local

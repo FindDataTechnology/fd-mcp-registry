@@ -1745,3 +1745,110 @@ async def test_probe_mcp_endpoint_does_not_read_body_on_200(health_service):
 
     response.aread.assert_not_called()
     assert result.status_code == 200
+
+
+class TestAgentHealthSweep:
+    """periodic-agent-health: the background loop must re-probe A2A agents too.
+
+    Before this existed an agent's health_status was written once by the
+    register/toggle route and never revisited, so a seat whose backend died kept
+    reading "healthy" and kept its nginx route.
+    """
+
+    def _agent(self, *, protocol="a2a", status="healthy"):
+        agent = MagicMock()
+        agent.supported_protocol = protocol
+        agent.health_status = status
+        return agent
+
+    @pytest.mark.asyncio
+    async def test_sweep_marks_a_dead_backend_unhealthy(self, health_service):
+        """A backend that no longer answers flips the row and marks nginx dirty."""
+        agent = self._agent(status="healthy")
+        probe = AsyncMock(return_value={"status": "unhealthy", "last_checked": "2026-12-01T00:00:00Z"})
+        update = AsyncMock()
+
+        with (
+            patch("registry.services.agent_service.agent_service") as svc,
+            patch("registry.api.agent_routes._probe_agent_backend_health", probe),
+            patch("registry.core.nginx_service.nginx_reload_scheduler") as scheduler,
+            patch("registry.health.service.settings") as st,
+        ):
+            st.agent_health_check_enabled = True
+            st.agent_health_check_interval_seconds = 0
+            st.health_check_interval_seconds = 300
+            svc.get_enabled_agents = AsyncMock(return_value=["/packs/x/dead/"])
+            svc.get_agent_info = AsyncMock(return_value=agent)
+            svc.update_agent = update
+
+            await health_service._perform_agent_health_checks()
+
+        update.assert_awaited_once()
+        assert update.await_args.args[1]["health_status"] == "unhealthy"
+        scheduler.mark_dirty.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_sweep_leaves_non_a2a_rows_alone(self, health_service):
+        """An MCP-shaped agent has no /agent/ route; probing it is meaningless."""
+        probe = AsyncMock()
+        update = AsyncMock()
+
+        with (
+            patch("registry.services.agent_service.agent_service") as svc,
+            patch("registry.api.agent_routes._probe_agent_backend_health", probe),
+            patch("registry.health.service.settings") as st,
+        ):
+            st.agent_health_check_enabled = True
+            st.agent_health_check_interval_seconds = 0
+            st.health_check_interval_seconds = 300
+            svc.get_enabled_agents = AsyncMock(return_value=["/legacy/thing"])
+            svc.get_agent_info = AsyncMock(return_value=self._agent(protocol="other"))
+            svc.update_agent = update
+
+            await health_service._perform_agent_health_checks()
+
+        probe.assert_not_awaited()
+        update.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_disabled_switch_keeps_the_old_behaviour(self, health_service):
+        """agent_health_check_enabled=false means the loop never touches agents."""
+        svc_probe = AsyncMock()
+
+        with (
+            patch("registry.services.agent_service.agent_service") as svc,
+            patch("registry.api.agent_routes._probe_agent_backend_health", svc_probe),
+            patch("registry.health.service.settings") as st,
+        ):
+            st.agent_health_check_enabled = False
+            svc.get_enabled_agents = AsyncMock(return_value=["/packs/x/y/"])
+
+            await health_service._perform_agent_health_checks()
+
+        svc.get_enabled_agents.assert_not_awaited()
+        svc_probe.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_one_bad_probe_does_not_stop_the_sweep(self, health_service):
+        """A probe that raises must not abandon the remaining agents."""
+        good = self._agent(status="healthy")
+        probe = AsyncMock(side_effect=[RuntimeError("boom"), {"status": "unhealthy", "last_checked": "t"}])
+        update = AsyncMock()
+
+        with (
+            patch("registry.services.agent_service.agent_service") as svc,
+            patch("registry.api.agent_routes._probe_agent_backend_health", probe),
+            patch("registry.core.nginx_service.nginx_reload_scheduler"),
+            patch("registry.health.service.settings") as st,
+        ):
+            st.agent_health_check_enabled = True
+            st.agent_health_check_interval_seconds = 0
+            st.health_check_interval_seconds = 300
+            svc.get_enabled_agents = AsyncMock(return_value=["/packs/a/first/", "/packs/b/second/"])
+            svc.get_agent_info = AsyncMock(return_value=good)
+            svc.update_agent = update
+
+            await health_service._perform_agent_health_checks()
+
+        assert probe.await_count == 2, "the second agent was still probed"
+        assert update.await_count == 1, "only the surviving probe persisted a status"
