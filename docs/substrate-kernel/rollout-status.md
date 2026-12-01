@@ -67,3 +67,19 @@ facet install u5-BTvDjiXpR6apQNnmBpQ --target codex --project /work
 `memoryDiscipline` 记忆纪律段）；`agent-runner/harness/adapter.js` 提供 dsh/ACP 可互换 adapter。
 ACP 端到端验收：「带技能 pack 也可用，部署→真回合→真实回复点名平台下发技能」
 （`fd-wanxing/docs/acceptance-harness-acp-2026-11-30.md`）。
+
+## 7. 内核运行时包（extract-substrate-kernel-package）
+
+底座内核的本地运行时与四路由已抽出为公开 npm 包 **`@finddatatechnology/facet-kernel`**（0.1.0，buildless ESM、零运行时依赖）：
+
+```bash
+npm i @finddatatechnology/facet-kernel
+```
+
+```js
+import { createKernel, kernelSummary } from "@finddatatechnology/facet-kernel";
+const kernel = createKernel({ adapters, memoryClient, economicProvider });
+kernelSummary(); // { ok, routes, missing }
+```
+
+四路由：harness（adapter 契约 + 宿主注入 registry）、capability（pack 格式/校验）、memory（用户根客户端 seam）、economic（provider 接口 + 凭证解析链）。宿主注入自己的 adapter/client/provider，缺则降级开放。
