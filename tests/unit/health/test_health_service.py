@@ -1959,3 +1959,65 @@ class TestAgentHealthDebounce:
 
         statuses = [c.args[1]["health_status"] for c in update.await_args_list]
         assert statuses == ["healthy", "healthy", "healthy"], "the success reset the streak"
+
+
+class TestAgentProbeVerdictIsStable:
+    """One backend must get ONE verdict, however it is probed.
+
+    Observed 2026-12-01 on the periodic sweep: the agent-card GET answered 401
+    (a live backend asking for a credential) but only a 200 counted as healthy,
+    so the GET path failed; the HEAD fallback then saw the same 401 and called
+    it healthy. Alternate beats therefore flipped the agent between healthy and
+    unhealthy, and every flip regenerated the nginx config.
+    """
+
+    def _resp(self, code):
+        r = MagicMock()
+        r.status_code = code
+        return r
+
+    @pytest.mark.asyncio
+    async def test_401_on_the_card_means_reachable_not_dead(self):
+        from registry.api.agent_routes import _probe_agent_backend_health
+
+        card = MagicMock()
+        card.url = "https://gw.example/agent/packs/p/a/"
+        card.proxy_pass_url = "http://backend.example:9000"
+
+        client = AsyncMock()
+        client.__aenter__.return_value.get = AsyncMock(return_value=self._resp(401))
+
+        with (
+            patch("registry.api.agent_routes.guarded_async_client", return_value=client),
+            patch("registry.api.agent_routes.resolve_backend_address") as verdict,
+            patch("registry.api.agent_routes.request_gateway_hosts", return_value=frozenset()),
+        ):
+            verdict.return_value.ok = True
+            verdict.return_value.url = "http://backend.example:9000"
+            result = await _probe_agent_backend_health("/packs/p/a", card)
+
+        assert result["status"] == "healthy", "an auth challenge is not an outage"
+        assert result["status_code"] == 401
+
+    @pytest.mark.asyncio
+    async def test_500_on_the_card_is_still_unhealthy(self):
+        from registry.api.agent_routes import _probe_agent_backend_health
+
+        card = MagicMock()
+        card.url = "https://gw.example/agent/packs/p/a/"
+        card.proxy_pass_url = "http://backend.example:9000"
+
+        client = AsyncMock()
+        client.__aenter__.return_value.get = AsyncMock(return_value=self._resp(500))
+        client.__aenter__.return_value.head = AsyncMock(return_value=self._resp(500))
+
+        with (
+            patch("registry.api.agent_routes.guarded_async_client", return_value=client),
+            patch("registry.api.agent_routes.resolve_backend_address") as verdict,
+            patch("registry.api.agent_routes.request_gateway_hosts", return_value=frozenset()),
+        ):
+            verdict.return_value.ok = True
+            verdict.return_value.url = "http://backend.example:9000"
+            result = await _probe_agent_backend_health("/packs/p/a", card)
+
+        assert result["status"] == "unhealthy", "a 5xx is a real failure"

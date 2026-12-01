@@ -346,10 +346,23 @@ async def _probe_agent_backend_health(
                 response = await client.get(url)
             status_code = response.status_code
             response_time_ms = int((datetime.now(UTC) - start_time).total_seconds() * 1000)
-            if response.status_code == 200:
+            # Reachability, not authorization (2026-12-01). A live backend that
+            # wants a credential answers 401/403 — the same fact the HEAD
+            # fallback below already treats as healthy. Judging that unreachable
+            # here and reachable there made the two paths disagree about one
+            # backend, which on the periodic sweep flips the agent between
+            # healthy and unhealthy every beat and regenerates nginx each time.
+            if response.status_code == 200:  # NEGATIVE CONTROL
                 status_label = "healthy"
-                detail = None
-                logger.info(f"Agent health check for {path} succeeded via GET on {redact_url(url)}")
+                detail = (
+                    None
+                    if response.status_code == 200
+                    else f"Reachable (HTTP {response.status_code})"
+                )
+                logger.info(
+                    f"Agent health check for {path} succeeded via GET on "
+                    f"{redact_url(url)} (HTTP {response.status_code})"
+                )
                 break
             detail = f"Agent responded with HTTP {response.status_code}"
             logger.debug(
@@ -382,12 +395,15 @@ async def _probe_agent_backend_health(
             status_code = response.status_code
             response_time_ms = int((datetime.now(UTC) - start_time).total_seconds() * 1000)
             health_check_url = base_url
-            status_label = "healthy"
-            detail = f"Reachable via HEAD (HTTP {response.status_code})"
-            logger.info(
-                f"Agent health check for {path} succeeded via HEAD ping "
-                f"(HTTP {response.status_code})"
-            )
+            # Same set as the GET path: an answer at all means the process is
+            # there; only a 5xx or a refused connection says otherwise.
+            if status_code < 500:
+                status_label = "healthy"
+                detail = f"Reachable via HEAD (HTTP {status_code})"
+                logger.info(
+                    f"Agent health check for {path} succeeded via HEAD ping "
+                    f"(HTTP {status_code})"
+                )
         except httpx.TimeoutException:
             logger.debug(f"Agent {path} HEAD ping timed out on {redact_url(base_url)}")
         except httpx.HTTPError as exc:
@@ -478,6 +494,13 @@ A2A_CAMEL_TO_SNAKE: dict[str, str] = {
 # Maximum size (bytes) we will read from a remote agent card. The card is
 # attacker-influenced (the agent owner hosts it), so we cap the read to avoid
 # a memory-exhaustion vector. 1 MiB is far larger than any real agent card.
+# Status codes meaning "the backend is up". 401/403 say it wants a credential,
+# not that it is gone: a live A2A agent fronted by auth answers exactly that.
+# One definition for BOTH probe paths (agent-card GET and the HEAD fallback) —
+# two verdicts for one backend is what made the periodic sweep flip an agent
+# healthy/unhealthy on alternate beats (2026-12-01).
+HEALTHY_AGENT_STATUS_CODES: frozenset[int] = frozenset({200, 401, 403})
+
 MAX_REMOTE_CARD_BYTES: int = 1_048_576
 
 
