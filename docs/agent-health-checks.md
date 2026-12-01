@@ -45,9 +45,23 @@ does not abandon the remaining agents.
 |---|---|---|
 | `AGENT_HEALTH_CHECK_ENABLED` | `true` | Set `false` to restore the old behaviour |
 | `AGENT_HEALTH_CHECK_INTERVAL_SECONDS` | `0` | `0` follows `HEALTH_CHECK_INTERVAL_SECONDS` |
+| `AGENT_HEALTH_CHECK_FAILURES_BEFORE_UNHEALTHY` | `2` | Consecutive failed probes before a seat is marked unhealthy |
 
 The sweep is throttled by `_last_agent_check` so a longer agent cadence can ride
 a shorter main beat without probing more often than configured.
+
+## Why one failed probe is not enough
+
+The probe tries the agent-card GETs first and falls back to a HEAD ping. For a
+live backend the GETs are refused and only the HEAD answers, so the first result
+of a sweep is not reliable evidence. On the first production sweep (2026-12-01)
+that single result marked 27 live seats unhealthy and withdrew their routes for
+one beat; the next sweep restored all of them.
+
+A seat is therefore marked unhealthy only after
+`AGENT_HEALTH_CHECK_FAILURES_BEFORE_UNHEALTHY` consecutive failures (default 2).
+One success clears the count immediately: a seat that answers is healthy, and
+there is nothing to average.
 
 ## What this does not do
 

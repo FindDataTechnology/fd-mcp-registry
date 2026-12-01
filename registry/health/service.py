@@ -351,6 +351,9 @@ class HealthMonitoringService:
         # Agent sweep throttle (periodic-agent-health): the loop ticks on the
         # main beat, but the agent sweep may run on its own (longer) cadence.
         self._last_agent_check: float = 0.0
+        # Consecutive failed probes per agent path. A single failed probe is not
+        # evidence a backend is gone (see _status_after_probe).
+        self._agent_fail_streak: dict[str, int] = {}
 
     async def _check_secret_key_persistence(self):
         """Warn if servers have encrypted credentials but SECRET_KEY is auto-generated."""
@@ -525,6 +528,7 @@ class HealthMonitoringService:
             return
 
         status_changed = False
+        threshold = max(1, settings.agent_health_check_failures_before_unhealthy)
         for path in enabled_paths:
             try:
                 agent_card = await agent_service.get_agent_info(path)
@@ -536,7 +540,7 @@ class HealthMonitoringService:
 
                 result = await _probe_agent_backend_health(path, agent_card)
                 previous = getattr(agent_card, "health_status", None)
-                new_status = result["status"]
+                new_status = self._status_after_probe(path, previous, result["status"], threshold)
                 await agent_service.update_agent(
                     path,
                     {
@@ -561,6 +565,37 @@ class HealthMonitoringService:
                 logger.info("Nginx config marked dirty due to agent health changes")
             except Exception as e:
                 logger.error(f"Failed to mark nginx dirty after agent health change: {e}")
+
+    def _status_after_probe(
+        self,
+        path: str,
+        previous: str | None,
+        probed: str,
+        threshold: int,
+    ) -> str:
+        """Decide what to record, given the probe and the agent's recent history.
+
+        A live backend can still fail one probe: the agent-card GETs are refused
+        and only the HEAD fallback answers. Acting on that single result withdrew
+        27 seats' routes for one beat on the first production sweep (2026-12-01)
+        and restored them on the next. One failure is therefore not evidence a
+        backend is gone: an unhealthy verdict has to repeat ``threshold`` times
+        before it is recorded, while one success clears the count immediately
+        (a seat that answers is healthy, no averaging needed).
+        """
+        if probed == "healthy":
+            self._agent_fail_streak.pop(path, None)
+            return "healthy"
+
+        streak = self._agent_fail_streak.get(path, 0) + 1
+        self._agent_fail_streak[path] = streak
+        if streak >= threshold:
+            return probed
+        logger.debug(
+            f"Agent '{path}' probe failed {streak}/{threshold}; keeping {previous!r} "
+            "until it repeats"
+        )
+        return previous or probed
 
     def _agent_check_cadence(self) -> int:
         """Agent sweep cadence: explicit override, else the main health beat."""

@@ -523,6 +523,17 @@ class Settings(BaseSettings):
     )
     agent_health_check_enabled: bool = True  # set false to keep the old behaviour
 
+    # Transient vs dead (2026-12-01, observed on the first production sweep).
+    # The probe's two paths disagree on the first attempt for a live backend:
+    # the agent-card GETs are refused, only the HEAD fallback gets through. On
+    # the very first sweep that turned 27 live seats unhealthy and withdrew
+    # their routes for one beat, then restored them. A single failed probe is
+    # not evidence a backend is gone, so a seat is marked unhealthy only after
+    # this many consecutive failures; one success clears the count. 1 restores
+    # "act on the first probe" behaviour.
+    agent_health_check_failures_before_unhealthy: int = 2
+
+
 
     # Supply spine replica mode (add-supply-store-unification, registry side).
     # SPINE_REPLICA_MODE=1 switches the registration repositories (mcp

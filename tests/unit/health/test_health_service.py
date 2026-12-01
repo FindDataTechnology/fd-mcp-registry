@@ -1852,3 +1852,104 @@ class TestAgentHealthSweep:
 
         assert probe.await_count == 2, "the second agent was still probed"
         assert update.await_count == 1, "only the surviving probe persisted a status"
+
+
+class TestAgentHealthDebounce:
+    """A single failed probe must not withdraw a live seat's route.
+
+    Observed on the first production sweep (2026-12-01): one attempt marked 27
+    live agents unhealthy and dropped their nginx routes for a beat, then the
+    next sweep restored them. The probe's GETs are refused for a live backend
+    and only the HEAD fallback answers, so the first result of a sweep is not
+    reliable evidence.
+    """
+
+    def _agent(self, status="healthy"):
+        agent = MagicMock()
+        agent.supported_protocol = "a2a"
+        agent.health_status = status
+        return agent
+
+    @pytest.mark.asyncio
+    async def test_one_failed_probe_keeps_the_previous_status(self, health_service):
+        probe = AsyncMock(return_value={"status": "unhealthy", "last_checked": "t"})
+        update = AsyncMock()
+
+        with (
+            patch("registry.services.agent_service.agent_service") as svc,
+            patch("registry.api.agent_routes._probe_agent_backend_health", probe),
+            patch("registry.core.nginx_service.nginx_reload_scheduler") as scheduler,
+            patch("registry.health.service.settings") as st,
+        ):
+            st.agent_health_check_enabled = True
+            st.agent_health_check_interval_seconds = 0
+            st.health_check_interval_seconds = 300
+            st.agent_health_check_failures_before_unhealthy = 2
+            svc.get_enabled_agents = AsyncMock(return_value=["/packs/x/y/"])
+            svc.get_agent_info = AsyncMock(return_value=self._agent("healthy"))
+            svc.update_agent = update
+
+            await health_service._perform_agent_health_checks()
+
+        assert update.await_args.args[1]["health_status"] == "healthy", "kept until the failure repeats"
+        scheduler.mark_dirty.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_repeated_failure_does_mark_unhealthy(self, health_service):
+        probe = AsyncMock(return_value={"status": "unhealthy", "last_checked": "t"})
+        update = AsyncMock()
+        agent = self._agent("healthy")
+
+        with (
+            patch("registry.services.agent_service.agent_service") as svc,
+            patch("registry.api.agent_routes._probe_agent_backend_health", probe),
+            patch("registry.core.nginx_service.nginx_reload_scheduler") as scheduler,
+            patch("registry.health.service.settings") as st,
+        ):
+            st.agent_health_check_enabled = True
+            st.agent_health_check_interval_seconds = 0
+            st.health_check_interval_seconds = 300
+            st.agent_health_check_failures_before_unhealthy = 2
+            svc.get_enabled_agents = AsyncMock(return_value=["/packs/x/y/"])
+            svc.get_agent_info = AsyncMock(return_value=agent)
+            svc.update_agent = update
+
+            await health_service._perform_agent_health_checks()
+            health_service._last_agent_check = 0.0  # let the next beat run now
+            await health_service._perform_agent_health_checks()
+
+        assert update.await_args.args[1]["health_status"] == "unhealthy", "second failure commits"
+        scheduler.mark_dirty.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_a_success_clears_the_streak(self, health_service):
+        update = AsyncMock()
+        agent = self._agent("healthy")
+        probe = AsyncMock(
+            side_effect=[
+                {"status": "unhealthy", "last_checked": "t1"},
+                {"status": "healthy", "last_checked": "t2"},
+                {"status": "unhealthy", "last_checked": "t3"},
+            ]
+        )
+
+        with (
+            patch("registry.services.agent_service.agent_service") as svc,
+            patch("registry.api.agent_routes._probe_agent_backend_health", probe),
+            patch("registry.core.nginx_service.nginx_reload_scheduler"),
+            patch("registry.health.service.settings") as st,
+        ):
+            st.agent_health_check_enabled = True
+            st.agent_health_check_interval_seconds = 0
+            st.health_check_interval_seconds = 300
+            st.agent_health_check_failures_before_unhealthy = 2
+            svc.get_enabled_agents = AsyncMock(return_value=["/packs/x/y/"])
+            svc.get_agent_info = AsyncMock(return_value=agent)
+            svc.update_agent = update
+
+            for _ in range(3):
+                health_service._last_agent_check = 0.0
+                await health_service._perform_agent_health_checks()
+
+        statuses = [c.args[1]["health_status"] for c in update.await_args_list]
+        assert statuses == ["healthy", "healthy", "healthy"], "the success reset the streak"
