@@ -1777,6 +1777,7 @@ class TestAgentHealthSweep:
             st.agent_health_check_enabled = True
             st.agent_health_check_interval_seconds = 0
             st.health_check_interval_seconds = 300
+            st.agent_health_check_failures_before_unhealthy = 1
             svc.get_enabled_agents = AsyncMock(return_value=["/packs/x/dead/"])
             svc.get_agent_info = AsyncMock(return_value=agent)
             svc.update_agent = update
@@ -1801,6 +1802,7 @@ class TestAgentHealthSweep:
             st.agent_health_check_enabled = True
             st.agent_health_check_interval_seconds = 0
             st.health_check_interval_seconds = 300
+            st.agent_health_check_failures_before_unhealthy = 1
             svc.get_enabled_agents = AsyncMock(return_value=["/legacy/thing"])
             svc.get_agent_info = AsyncMock(return_value=self._agent(protocol="other"))
             svc.update_agent = update
@@ -1844,6 +1846,7 @@ class TestAgentHealthSweep:
             st.agent_health_check_enabled = True
             st.agent_health_check_interval_seconds = 0
             st.health_check_interval_seconds = 300
+            st.agent_health_check_failures_before_unhealthy = 1
             svc.get_enabled_agents = AsyncMock(return_value=["/packs/a/first/", "/packs/b/second/"])
             svc.get_agent_info = AsyncMock(return_value=good)
             svc.update_agent = update
@@ -1885,6 +1888,7 @@ class TestAgentHealthDebounce:
             st.agent_health_check_interval_seconds = 0
             st.health_check_interval_seconds = 300
             st.agent_health_check_failures_before_unhealthy = 2
+            st.agent_health_check_failures_before_unhealthy = 2
             svc.get_enabled_agents = AsyncMock(return_value=["/packs/x/y/"])
             svc.get_agent_info = AsyncMock(return_value=self._agent("healthy"))
             svc.update_agent = update
@@ -1909,6 +1913,7 @@ class TestAgentHealthDebounce:
             st.agent_health_check_enabled = True
             st.agent_health_check_interval_seconds = 0
             st.health_check_interval_seconds = 300
+            st.agent_health_check_failures_before_unhealthy = 2
             st.agent_health_check_failures_before_unhealthy = 2
             svc.get_enabled_agents = AsyncMock(return_value=["/packs/x/y/"])
             svc.get_agent_info = AsyncMock(return_value=agent)
@@ -1942,6 +1947,7 @@ class TestAgentHealthDebounce:
             st.agent_health_check_enabled = True
             st.agent_health_check_interval_seconds = 0
             st.health_check_interval_seconds = 300
+            st.agent_health_check_failures_before_unhealthy = 2
             st.agent_health_check_failures_before_unhealthy = 2
             svc.get_enabled_agents = AsyncMock(return_value=["/packs/x/y/"])
             svc.get_agent_info = AsyncMock(return_value=agent)
