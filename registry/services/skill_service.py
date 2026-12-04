@@ -1723,37 +1723,86 @@ class SkillService:
         normalized = normalize_skill_path(path)
         repo = self._get_repo()
 
+        # Load the current row once when the update needs to merge against it:
+        # URL repoint (baseline recompute) and proxy pinning both read old values.
+        existing = None
+        if "skill_md_url" in updates or "is_proxied" in updates or "proxy_target_url" in updates:
+            existing = await repo.get(normalized)
+
         # Gateway-proxy SSRF layer 2: if this update changes the proxy opt-in or
         # target, resolve+validate the MERGED target (existing values overlaid with
         # the update) and pin the resolved IPs, before persisting. Rejects a
         # metadata/private target at update time. Only reads the DB when a proxy
         # field is actually touched, so non-proxy updates pay no cost.
-        if "is_proxied" in updates or "proxy_target_url" in updates:
-            existing = await repo.get(normalized)
-            if existing is not None:
-                merged_is_proxied = updates.get("is_proxied", existing.is_proxied)
-                merged_target = updates.get("proxy_target_url", existing.proxy_target_url)
-                pin = await validate_and_pin_proxy_target(
-                    "skill",
-                    {
-                        "is_proxied": merged_is_proxied,
-                        "proxy_target_url": merged_target,
-                        # An update re-enabling proxying must clear a prior auto-disable.
-                        "proxy_disabled_reason": None,
-                    },
+        if ("is_proxied" in updates or "proxy_target_url" in updates) and existing is not None:
+            merged_is_proxied = updates.get("is_proxied", existing.is_proxied)
+            merged_target = updates.get("proxy_target_url", existing.proxy_target_url)
+            pin = await validate_and_pin_proxy_target(
+                "skill",
+                {
+                    "is_proxied": merged_is_proxied,
+                    "proxy_target_url": merged_target,
+                    # An update re-enabling proxying must clear a prior auto-disable.
+                    "proxy_disabled_reason": None,
+                },
+            )
+            # Refresh the pin bookkeeping to match the (re)validated target, or
+            # clear it when the merged state is no longer a live proxy.
+            updates["proxy_resolved_ips"] = pin.get("proxy_resolved_ips", [])
+            updates["proxy_target_host"] = pin.get("proxy_target_host")
+            updates["proxy_disabled_reason"] = None
+            # Credential-misdirection guard: if the effective target changed,
+            # the create-time upstream headers were scoped to the OLD host --
+            # clear them so we never inject the old host's secret at the new
+            # host. (Headers are not settable on update; re-add for the new
+            # target via a fresh create.)
+            clear_upstream_headers_on_repoint(
+                updates, existing_target=existing.proxy_target_url, new_target=merged_target
+            )
+
+        # URL repoint: a new SKILL.md address is a new content baseline. Recompute
+        # version + integrity in the same write so the first read after the update
+        # does not see a stale hash and auto-disable the skill as "drift".
+        if "skill_md_url" in updates and existing is not None:
+            new_user_url = str(updates["skill_md_url"])
+            if new_user_url != str(existing.skill_md_url):
+                _, raw_url = translate_skill_url(new_user_url)
+                auth_scheme = updates.get("auth_scheme", existing.auth_scheme)
+                auth_header_name = updates.get("auth_header_name", existing.auth_header_name)
+                credential = None
+                if auth_scheme not in ("none", "global_credentials"):
+                    encrypted = updates.get(
+                        "auth_credential_encrypted", existing.auth_credential_encrypted
+                    )
+                    if encrypted:
+                        from ..utils.credential_encryption import decrypt_credential
+
+                        credential = decrypt_credential(encrypted)
+
+                # Validation failure raises here, before any write: the old row
+                # survives intact rather than landing half-updated.
+                validation = await _validate_skill_md_url(
+                    raw_url, auth_scheme, credential, auth_header_name
                 )
-                # Refresh the pin bookkeeping to match the (re)validated target, or
-                # clear it when the merged state is no longer a live proxy.
-                updates["proxy_resolved_ips"] = pin.get("proxy_resolved_ips", [])
-                updates["proxy_target_host"] = pin.get("proxy_target_host")
-                updates["proxy_disabled_reason"] = None
-                # Credential-misdirection guard: if the effective target changed,
-                # the create-time upstream headers were scoped to the OLD host --
-                # clear them so we never inject the old host's secret at the new
-                # host. (Headers are not settable on update; re-add for the new
-                # target via a fresh create.)
-                clear_upstream_headers_on_repoint(
-                    updates, existing_target=existing.proxy_target_url, new_target=merged_target
+                resource_manifest = None
+                try:
+                    resource_manifest = await _discover_skill_resources(
+                        raw_url, auth_scheme, credential, auth_header_name
+                    )
+                except Exception as e:
+                    logger.warning("Resource discovery failed for %s: %s", normalized, e)
+                content_integrity = await _compute_content_integrity(
+                    raw_url, resource_manifest, auth_scheme, credential, auth_header_name
+                )
+
+                updates["skill_md_raw_url"] = raw_url
+                updates["content_version"] = validation["content_version"]
+                updates["content_updated_at"] = validation["content_updated_at"]
+                updates["resource_manifest"] = (
+                    resource_manifest.model_dump(mode="json") if resource_manifest else None
+                )
+                updates["content_integrity"] = (
+                    content_integrity.model_dump(mode="json") if content_integrity else None
                 )
 
         updated = await repo.update(normalized, updates)
