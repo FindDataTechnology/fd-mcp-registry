@@ -2144,7 +2144,19 @@ async def internal_register_service(
 
     visibility = _normalize_visibility(visibility)
     if visibility not in VALID_VISIBILITY_VALUES:
-        visibility = "public"  # Default to public for unrecognized values
+        # Fail closed, same rule as POST /register (_validate_visibility_and_groups).
+        # The old fallback to "public" meant a typo'd visibility silently PUBLISHED
+        # a server that the caller meant to keep private.
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "Invalid visibility",
+                "reason": (
+                    "visibility must be one of: "
+                    + ", ".join(sorted(VALID_VISIBILITY_VALUES))
+                ),
+            },
+        )
 
     # Validate auth_scheme
     if auth_scheme not in VALID_AUTH_SCHEMES:

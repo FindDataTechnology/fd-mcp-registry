@@ -1559,6 +1559,81 @@ class TestInternalRegister:
             assert "internal-registration-plaintext" not in serialized
             mock_server_service.register_server.assert_called_once()
 
+    def test_internal_register_rejects_unknown_visibility(
+        self,
+        test_client_no_auth,
+        mock_server_service,
+        mock_nginx_service,
+        mock_health_service,
+    ):
+        """An unrecognized visibility must be a 400, not a silent publish.
+
+        The internal path used to fall back to "public", so a typo ("privte")
+        published a server the caller meant to keep private. POST /register
+        already rejected this; both paths must fail closed the same way.
+        """
+        with patch.dict("os.environ", {"SECRET_KEY": "testpass"}):
+            token = generate_internal_token(subject="test-service", purpose="test")
+            response = test_client_no_auth.post(
+                "/api/internal/register",
+                data={
+                    "name": "Typo Visibility Server",
+                    "description": "should be rejected",
+                    "path": "/typo-visibility-server",
+                    "proxy_pass_url": "http://localhost:9000",
+                    "tags": "internal",
+                    "num_tools": 1,
+                    "auth_scheme": "bearer",
+                    "visibility": "privte",
+                },
+                headers={"Authorization": f"Bearer {token}"},
+            )
+
+        assert response.status_code == 400, response.text
+        assert "visibility" in response.text.lower()
+        mock_server_service.register_server.assert_not_called()
+
+    def test_internal_register_accepts_visibility_alias(
+        self,
+        test_client_no_auth,
+        mock_server_service,
+        mock_nginx_service,
+        mock_health_service,
+    ):
+        """"internal" is a documented alias for "private" — must still work."""
+        mock_server_service.register_server.return_value = {
+            "success": True,
+            "message": "Server registered successfully",
+            "is_new_version": False,
+        }
+        with (
+            patch.dict("os.environ", {"SECRET_KEY": "testpass"}),
+            patch("registry.utils.scopes_manager.update_server_scopes", new_callable=AsyncMock),
+            patch(
+                "registry.api.server_routes.encrypt_credential_in_server_dict",
+                side_effect=lambda entry: entry,
+            ),
+        ):
+            token = generate_internal_token(subject="test-service", purpose="test")
+            response = test_client_no_auth.post(
+                "/api/internal/register",
+                data={
+                    "name": "Alias Visibility Server",
+                    "description": "internal means private",
+                    "path": "/alias-visibility-server",
+                    "proxy_pass_url": "http://localhost:9000",
+                    "tags": "internal",
+                    "num_tools": 1,
+                    "auth_scheme": "bearer",
+                    "visibility": "internal",
+                },
+                headers={"Authorization": f"Bearer {token}"},
+            )
+
+        assert response.status_code == 201, response.text
+        persisted = mock_server_service.register_server.call_args.args[0]
+        assert persisted["visibility"] == "private"
+
     def test_internal_register_does_not_log_proxy_url_at_info_or_warning(
         self,
         test_client_no_auth,
