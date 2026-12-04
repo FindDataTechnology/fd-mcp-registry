@@ -634,7 +634,7 @@ async def get_skill_content(
     if not skill.is_enabled:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Skill is disabled: {normalized_path}",
+            detail=f"Skill not found: {normalized_path}",
         )
 
     if skill.content_integrity and skill.content_integrity.drift_detected:
@@ -990,6 +990,14 @@ async def get_skill(
     if not _user_can_access_skill(skill, user_context):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
+    # Disabled skills are hidden from list/search; the detail card (which carries
+    # skill_md_content) must answer the same way, not serve the body by path.
+    if not skill.is_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Skill not found: {normalized_path}",
+        )
+
     # Apply metadata projection if requested (Issue #1277)
     _metadata_paths = parse_and_validate_metadata_fields(metadata_fields)
     if _metadata_paths is not None and skill.metadata:
@@ -1312,7 +1320,15 @@ async def update_skill(
         updates["auth_header_name"] = None
         updates["credential_updated_at"] = None
 
-    updated = await service.update_skill(normalized_path, updates)
+    try:
+        updated = await service.update_skill(normalized_path, updates)
+    except SkillUrlValidationError as e:
+        # A new URL that fails validation is a client error, not a 500. The
+        # service aborted before persisting, so the old row is intact.
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid SKILL.md URL: {e.reason}",
+        ) from e
 
     if not updated:
         raise HTTPException(

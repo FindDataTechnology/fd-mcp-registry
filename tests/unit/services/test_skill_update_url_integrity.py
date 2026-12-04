@@ -110,3 +110,39 @@ async def test_same_url_update_does_not_refetch() -> None:
 
     persisted = repo.update.await_args.args[1]
     assert persisted == {"description": "new description"}
+
+
+@pytest.mark.asyncio
+async def test_transient_discovery_failure_keeps_prior_companions() -> None:
+    """Discovery is best-effort; an exception must not wipe the old manifest."""
+    existing = _existing_skill()
+    existing.resource_manifest = SkillResourceManifest()  # prior companion set
+    service, repo = _service(existing)
+    integrity = ContentIntegrity(composite_hash="new-composite")
+
+    with (
+        patch(
+            "registry.services.skill_service._validate_skill_md_url",
+            new=AsyncMock(
+                return_value={
+                    "content_version": "new-version",
+                    "content_updated_at": "2026-12-04T00:00:00+00:00",
+                }
+            ),
+        ),
+        patch(
+            "registry.services.skill_service._discover_skill_resources",
+            new=AsyncMock(side_effect=RuntimeError("transient tree API failure")),
+        ),
+        patch(
+            "registry.services.skill_service._compute_content_integrity",
+            new=AsyncMock(return_value=integrity),
+        ),
+    ):
+        await service.update_skill("/skills/demo-skill", {"skill_md_url": _NEW_URL})
+
+    persisted = repo.update.await_args.args[1]
+    # The old companion manifest survives instead of being nulled out.
+    assert persisted["resource_manifest"] == existing.resource_manifest.model_dump(
+        mode="json"
+    )

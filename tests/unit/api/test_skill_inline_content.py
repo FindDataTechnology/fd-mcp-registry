@@ -17,6 +17,8 @@ from unittest.mock import (
 import pytest
 from fastapi.testclient import TestClient
 
+from registry.schemas.skill_models import SkillCard
+
 logger = logging.getLogger(__name__)
 
 
@@ -81,6 +83,24 @@ def _make_mock_skill(
     mock.content_integrity = None
     mock.resource_manifest = None
     return mock
+
+
+def _make_real_skill(
+    path: str = INLINE_SKILL_PATH,
+    skill_md_content: str | None = INLINE_SKILL_MD_CONTENT,
+    is_enabled: bool = True,
+) -> SkillCard:
+    """A real SkillCard so the detail route's response_model serializes."""
+    return SkillCard(
+        path=path,
+        name=INLINE_SKILL_NAME,
+        description=INLINE_SKILL_DESCRIPTION,
+        skill_md_url=SKILL_MD_URL,
+        skill_md_content=skill_md_content,
+        visibility="public",
+        owner="testuser",
+        is_enabled=is_enabled,
+    )
 
 
 def _make_admin_user_context() -> dict[str, Any]:
@@ -326,7 +346,7 @@ class TestDisabledSkillContent:
 
         # Assert
         assert response.status_code == 404
-        assert "disabled" in response.json()["detail"].lower()
+        assert "not found" in response.json()["detail"].lower()
 
     def test_disabled_skill_resource_returns_404(
         self,
@@ -344,7 +364,38 @@ class TestDisabledSkillContent:
 
         # Assert
         assert response.status_code == 404
-        assert "disabled" in response.json()["detail"].lower()
+        assert "not found" in response.json()["detail"].lower()
+
+    def test_disabled_skill_detail_returns_404(
+        self,
+        test_client,
+        mock_skill_service,
+    ):
+        """The detail card carries skill_md_content; it must be gated too."""
+        # Arrange
+        mock_skill_service.get_skill.return_value = _make_real_skill(is_enabled=False)
+
+        # Act
+        response = test_client.get("/api/skills/inline-test")
+
+        # Assert
+        assert response.status_code == 404
+        assert "not found" in response.json()["detail"].lower()
+
+    def test_enabled_skill_detail_still_returns_200(
+        self,
+        test_client,
+        mock_skill_service,
+    ):
+        """Enabled skills still serve the detail card (positive control)."""
+        # Arrange
+        mock_skill_service.get_skill.return_value = _make_real_skill(is_enabled=True)
+
+        # Act
+        response = test_client.get("/api/skills/inline-test")
+
+        # Assert
+        assert response.status_code == 200
 
     def test_enabled_skill_content_still_returns_200(
         self,

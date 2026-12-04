@@ -1784,13 +1784,22 @@ class SkillService:
                 validation = await _validate_skill_md_url(
                     raw_url, auth_scheme, credential, auth_header_name
                 )
+                # Discovery failing transiently must NOT wipe the existing
+                # companion manifest (writing None would delete the old file
+                # set). Keep the old manifest and log; a genuine "no resources
+                # on this host" returns None without raising and clears it.
                 resource_manifest = None
                 try:
                     resource_manifest = await _discover_skill_resources(
                         raw_url, auth_scheme, credential, auth_header_name
                     )
                 except Exception as e:
-                    logger.warning("Resource discovery failed for %s: %s", normalized, e)
+                    logger.warning(
+                        "Resource discovery failed for %s: %s; keeping prior manifest",
+                        normalized,
+                        e,
+                    )
+                    resource_manifest = existing.resource_manifest
                 content_integrity = await _compute_content_integrity(
                     raw_url, resource_manifest, auth_scheme, credential, auth_header_name
                 )
