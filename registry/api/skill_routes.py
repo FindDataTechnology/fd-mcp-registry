@@ -629,6 +629,14 @@ async def get_skill_content(
     if not _user_can_access_skill(skill, user_context):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
+    # A disabled skill is hidden from list/search; the direct content link must
+    # agree, otherwise the toggle is bypassable. Covers SKILL.md and resource.
+    if not skill.is_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Skill is disabled: {normalized_path}",
+        )
+
     if skill.content_integrity and skill.content_integrity.drift_detected:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

@@ -74,6 +74,7 @@ def _make_mock_skill(
     mock.owner = owner
     mock.allowed_groups = []
     mock.tags = []
+    mock.is_enabled = True
     # Drift-detection guard in get_skill_content() reads .content_integrity;
     # MagicMock's auto-attributes are truthy, which would trigger 409 Conflict.
     # Tests that exercise drift behaviour should override this explicitly.
@@ -303,3 +304,62 @@ class TestSkillInlineContent:
         # Assert
         assert response.status_code == 404
         assert "not found" in response.json()["detail"].lower()
+
+
+@pytest.mark.unit
+class TestDisabledSkillContent:
+    """A disabled skill must not serve its body through the direct content route."""
+
+    def test_disabled_skill_content_returns_404(
+        self,
+        test_client,
+        mock_skill_service,
+    ):
+        """toggle enabled=false hides the skill from the list; the direct link must agree."""
+        # Arrange
+        mock_skill = _make_mock_skill(skill_md_content=INLINE_SKILL_MD_CONTENT)
+        mock_skill.is_enabled = False
+        mock_skill_service.get_skill.return_value = mock_skill
+
+        # Act
+        response = test_client.get("/api/skills/inline-test/content")
+
+        # Assert
+        assert response.status_code == 404
+        assert "disabled" in response.json()["detail"].lower()
+
+    def test_disabled_skill_resource_returns_404(
+        self,
+        test_client,
+        mock_skill_service,
+    ):
+        """The companion-resource branch takes the same enabled gate."""
+        # Arrange
+        mock_skill = _make_mock_skill(skill_md_content=None)
+        mock_skill.is_enabled = False
+        mock_skill_service.get_skill.return_value = mock_skill
+
+        # Act
+        response = test_client.get("/api/skills/inline-test/content?resource=references/x.md")
+
+        # Assert
+        assert response.status_code == 404
+        assert "disabled" in response.json()["detail"].lower()
+
+    def test_enabled_skill_content_still_returns_200(
+        self,
+        test_client,
+        mock_skill_service,
+    ):
+        """Enabled skills are unaffected (positive control)."""
+        # Arrange
+        mock_skill = _make_mock_skill(skill_md_content=INLINE_SKILL_MD_CONTENT)
+        mock_skill.is_enabled = True
+        mock_skill_service.get_skill.return_value = mock_skill
+
+        # Act
+        response = test_client.get("/api/skills/inline-test/content")
+
+        # Assert
+        assert response.status_code == 200
+        assert response.json()["content"] == INLINE_SKILL_MD_CONTENT
