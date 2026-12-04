@@ -100,3 +100,11 @@ def test_verifying_against_wrong_key_fails(keypair):
     token = mint_line_token(line="wire", subject="u")
     with pytest.raises(pyjwt.InvalidSignatureError):
         _decode(token, other_pub)
+
+
+def test_scope_is_read_only(keypair):
+    """The gateway has no line:write mint path. Consumers MUST fail-closed on
+    write tools for a line:read ticket (enforce-line-token-scope-and-iat)."""
+    token = mint_line_token(line="wire", subject="u")
+    claims = _decode(token, keypair[1])
+    assert claims["scope"].split() == ["line:read"]
