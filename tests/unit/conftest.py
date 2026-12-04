@@ -25,6 +25,16 @@ def _accept_internal_token_replay_check(request):
     The dedicated replay suite (``test_internal_token_replay``) needs the real
     ``consume_jti`` (it mocks the collection to drive the accept/replay-reject
     branches), so this fixture is a no-op there.
+
+    Local run requirements for the ``/api/internal/*`` family: run pytest from
+    the repo root (so this conftest is collected; ``--noconftest`` or running
+    the file from outside the tests tree leaves the gate live and every
+    token-authenticated internal test fails) and export
+    ``DOCUMENTDB_HOST=localhost DOCUMENTDB_PORT=27017
+    APP_LOG_MONGODB_ENABLED=false`` (the root ``tests/conftest.py`` settings
+    fixtures need them). No live MongoDB is required for this family: the
+    replay check is mocked here, and CI runs the same suite with a mongo
+    service and no SECRET_KEY (each test patches it itself).
     """
     if request.module.__name__.endswith("test_internal_token_replay"):
         yield
