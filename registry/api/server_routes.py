@@ -7215,6 +7215,19 @@ async def update_server_endpoint(
     if body.provider is not None:
         incoming["provider"] = body.provider.model_dump()
 
+    # Visibility is a trust boundary: validate an explicitly supplied value
+    # (fail closed on unknown ones, same rule as POST /register) and leave the
+    # stored value untouched when the caller omits it; the model default
+    # "public" must never silently reset a stored private/group-restricted row.
+    if "visibility" in body.model_fields_set:
+        visibility, allowed_groups_list = _validate_visibility_and_groups(
+            body.visibility, ",".join(body.allowed_groups or [])
+        )
+        incoming["visibility"] = visibility
+        incoming["allowed_groups"] = allowed_groups_list
+    else:
+        incoming.pop("visibility", None)
+
     merged = _merge_server_update(existing, incoming)
 
     # Lifecycle status change via PUT is gated like PATCH (Issue #1330).
@@ -7400,6 +7413,15 @@ async def patch_server_endpoint(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Empty patch body",
         )
+
+    # Visibility is a trust boundary: validate an explicitly supplied value
+    # (fail closed on unknown ones, same rule as POST /register) so a typo
+    # cannot be persisted and surfaced as "public" by the read side.
+    if "visibility" in patch_dict:
+        visibility, _groups = _validate_visibility_and_groups(
+            patch_dict["visibility"], ",".join(patch_dict.get("allowed_groups") or [])
+        )
+        patch_dict["visibility"] = visibility
 
     # Only supplied fields are written; null-valued fields stay in the scope.
     patch_fields = sorted(patch_dict.keys())

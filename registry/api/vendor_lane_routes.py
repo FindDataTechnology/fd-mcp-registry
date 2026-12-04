@@ -38,7 +38,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ..audit import set_audit_action
 from ..auth.internal import validate_internal_auth  # noqa: F401  (kept for symmetry; token path used)
@@ -99,6 +99,20 @@ class VendorRegisterBody(BaseModel):
     metadata: dict[str, Any] = {}
     visibility: str = "public"
     allowed_groups: list[str] | None = None
+
+    @field_validator("visibility", mode="after")
+    @classmethod
+    def _validate_visibility(cls, v: str) -> str:
+        """Fail closed on unknown values; the read side defaults unknown to public."""
+        from ..utils.visibility import validate_visibility
+
+        return validate_visibility(v)
+
+    @model_validator(mode="after")
+    def _check_group_restricted_groups(self) -> "VendorRegisterBody":
+        if self.visibility == "group-restricted" and not (self.allowed_groups or []):
+            raise ValueError("group-restricted visibility requires at least one allowed_group")
+        return self
 
 
 class VendorToggleBody(BaseModel):

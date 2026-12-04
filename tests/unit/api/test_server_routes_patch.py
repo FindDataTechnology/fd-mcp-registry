@@ -679,3 +679,99 @@ class TestServerPatchLifecycleStatusPermission:
 
         assert response.status_code == 200
         gate.assert_not_called()
+
+
+# =============================================================================
+# TESTS - PATCH visibility validation (fail-closed on update)
+# =============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.api
+@pytest.mark.servers
+class TestServerPatchVisibility:
+    """PATCH /servers/{path} must fail closed on unknown visibility values.
+
+    The update path used to persist whatever string a caller sent straight to
+    storage; the read side then normalizes an unrecognized value to "public",
+    so a typo ("privte") silently published a private server. POST /register
+    already rejects this with 400; the update path must too, while preserving
+    the stored value when visibility is simply omitted.
+    """
+
+    def test_patch_unknown_visibility_rejected_400(self, client):
+        existing = _existing()
+        with (
+            patch("registry.api.server_routes.server_service") as svc,
+            patch(
+                "registry.auth.dependencies.user_has_ui_permission_for_service",
+                return_value=True,
+            ),
+            patch(
+                "registry.api.server_routes.check_registration_gate",
+                AsyncMock(return_value=_gate_allow()),
+            ),
+            patch("registry.api.server_routes.send_registration_webhook", AsyncMock()),
+        ):
+            svc.get_server_info = AsyncMock(side_effect=[existing, existing])
+            svc.update_server = AsyncMock(return_value=True)
+
+            response = client.patch(
+                "/servers/test-server", json={"visibility": "privte"}
+            )
+
+        assert response.status_code == 400
+        assert "visibility" in response.json()["detail"].lower()
+        svc.update_server.assert_not_called()
+
+    def test_patch_visibility_alias_internal_normalized_to_private(self, client):
+        """The documented "internal" -> "private" alias must work on update."""
+        existing = _existing()
+        with (
+            patch("registry.api.server_routes.server_service") as svc,
+            patch(
+                "registry.auth.dependencies.user_has_ui_permission_for_service",
+                return_value=True,
+            ),
+            patch(
+                "registry.api.server_routes.check_registration_gate",
+                AsyncMock(return_value=_gate_allow()),
+            ),
+            patch("registry.api.server_routes.send_registration_webhook", AsyncMock()),
+        ):
+            svc.get_server_info = AsyncMock(side_effect=[existing, existing])
+            svc.update_server = AsyncMock(return_value=True)
+
+            response = client.patch(
+                "/servers/test-server", json={"visibility": "internal"}
+            )
+
+        assert response.status_code == 200
+        assert svc.update_server.call_args.args[1]["visibility"] == "private"
+
+    def test_patch_omitted_visibility_preserves_stored_value(self, client):
+        """Omitting visibility must not reset the field to its default."""
+        existing = _existing()
+        existing["visibility"] = "group-restricted"
+        existing["allowed_groups"] = ["eng"]
+        with (
+            patch("registry.api.server_routes.server_service") as svc,
+            patch(
+                "registry.auth.dependencies.user_has_ui_permission_for_service",
+                return_value=True,
+            ),
+            patch(
+                "registry.api.server_routes.check_registration_gate",
+                AsyncMock(return_value=_gate_allow()),
+            ),
+            patch("registry.api.server_routes.send_registration_webhook", AsyncMock()),
+        ):
+            svc.get_server_info = AsyncMock(side_effect=[existing, existing])
+            svc.update_server = AsyncMock(return_value=True)
+
+            response = client.patch("/servers/test-server", json={"description": "patched"})
+
+        assert response.status_code == 200
+        merged = svc.update_server.call_args.args[1]
+        assert merged["visibility"] == "group-restricted"
+        assert merged["allowed_groups"] == ["eng"]

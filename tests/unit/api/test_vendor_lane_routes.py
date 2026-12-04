@@ -163,3 +163,73 @@ def test_toggle_success_flips_state(client, monkeypatch):
     assert r.status_code == 200
     assert r.json()["enabled"] is True
     assert toggle_mock.await_args.args == ("/acme-tools/", True)
+
+
+def test_register_unknown_visibility_rejected(client, monkeypatch):
+    """An unknown visibility must fail closed, not persist as-is (read side
+    normalizes unknown values to public, so a typo would publish a server)."""
+    register_mock = AsyncMock()
+    monkeypatch.setattr(
+        "registry.api.vendor_lane_routes.server_service.register_server", register_mock
+    )
+    monkeypatch.setattr(
+        "registry.api.vendor_lane_routes.check_registration_gate", AsyncMock()
+    )
+    r = client.post(
+        "/api/vendor-servers/register",
+        json={
+            "name": "x",
+            "path": "/x/",
+            "proxy_pass_url": "http://up",
+            "visibility": "privte",
+        },
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
+    assert r.status_code == 422
+    register_mock.assert_not_called()
+
+
+def test_register_visibility_alias_internal_normalized_to_private(client, monkeypatch):
+    register_mock = AsyncMock(return_value={"success": True, "server_id": "abc"})
+    monkeypatch.setattr(
+        "registry.api.vendor_lane_routes.server_service.register_server", register_mock
+    )
+    monkeypatch.setattr(
+        "registry.api.vendor_lane_routes.check_registration_gate",
+        AsyncMock(side_effect=lambda **kw: _ok_gate()),
+    )
+    r = client.post(
+        "/api/vendor-servers/register",
+        json={
+            "name": "x",
+            "path": "/x/",
+            "proxy_pass_url": "http://up",
+            "visibility": "internal",
+        },
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
+    assert r.status_code == 201, r.text
+    entry = register_mock.await_args.args[0]
+    assert entry["visibility"] == "private"
+
+
+def test_register_group_restricted_without_groups_rejected(client, monkeypatch):
+    register_mock = AsyncMock()
+    monkeypatch.setattr(
+        "registry.api.vendor_lane_routes.server_service.register_server", register_mock
+    )
+    monkeypatch.setattr(
+        "registry.api.vendor_lane_routes.check_registration_gate", AsyncMock()
+    )
+    r = client.post(
+        "/api/vendor-servers/register",
+        json={
+            "name": "x",
+            "path": "/x/",
+            "proxy_pass_url": "http://up",
+            "visibility": "group-restricted",
+        },
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
+    assert r.status_code == 422
+    register_mock.assert_not_called()
