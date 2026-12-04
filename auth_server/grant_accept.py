@@ -51,9 +51,8 @@ async def validate_grant_token(token: str) -> dict[str, Any]:
     then require that the URL's server matches it in the caller's scope check; a
     mismatch is a verification failure, not a silent pass.
     """
-    from registry.auth.grant import GrantVerificationError, verify_grant
+    from registry.auth.grant import GrantVerificationError
     from registry.auth.grant_verify import JWKSUnavailable
-    from registry.core.config import settings
 
     # Resolve the audience from the token itself for the JWKS fetch, then verify
     # it strictly. verify_grant enforces aud==expected, so we pass the token's
@@ -120,7 +119,7 @@ def grant_claims_from_request(request: Any) -> dict[str, Any] | None:
         auth = request.headers.get("authorization", "")
         if not auth.lower().startswith("bearer "):
             return None
-        token = auth[len("bearer "):].strip()
+        token = auth[len("bearer ") :].strip()
         claims = jwt.decode(token, options={"verify_signature": False})
     except Exception:  # noqa: BLE001
         return None

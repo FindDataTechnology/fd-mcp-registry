@@ -20,7 +20,6 @@ which itself only exists when GRANT_PLANE_ENABLED is on.
 """
 
 import logging
-import time
 from typing import Any
 
 from fastapi import HTTPException

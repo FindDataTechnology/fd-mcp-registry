@@ -102,12 +102,10 @@ jobs:
           version: "latest"
 
       - name: Install linting tools
-        run: uv pip install --system ruff
+        run: uv pip install --system ruff==0.17.6
 
       - name: Run ruff check
         run: ruff check auth_server/
-        continue-on-error: true
 
       - name: Run ruff format check
         run: ruff format --check auth_server/
-        continue-on-error: true

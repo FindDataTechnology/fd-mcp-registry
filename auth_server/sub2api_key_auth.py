@@ -59,9 +59,7 @@ async def _probe_liveness(base: str, key: str) -> None:
     """Raise Sub2ApiKeyRejected / Sub2ApiUnavailable unless the key is usable."""
     try:
         async with httpx.AsyncClient(timeout=_PROBE_TIMEOUT_SECONDS) as client:
-            resp = await client.get(
-                f"{base}/v1/models", headers={"Authorization": f"Bearer {key}"}
-            )
+            resp = await client.get(f"{base}/v1/models", headers={"Authorization": f"Bearer {key}"})
     except (httpx.HTTPError, OSError) as exc:
         raise Sub2ApiUnavailable(f"probe unreachable: {type(exc).__name__}: {exc}") from exc
     if resp.status_code >= 500:
@@ -82,7 +80,9 @@ async def _probe_liveness(base: str, key: str) -> None:
     except ValueError:
         pass
     if resp.status_code == 402 or str(code or "").upper() == "INSUFFICIENT_BALANCE":
-        raise Sub2ApiKeyRejected(f"insufficient balance (HTTP {resp.status_code}, code={code})", status=402)
+        raise Sub2ApiKeyRejected(
+            f"insufficient balance (HTTP {resp.status_code}, code={code})", status=402
+        )
     raise Sub2ApiKeyRejected(
         f"billing gate refused (HTTP {resp.status_code}, code={code or 'unknown'})"
     )

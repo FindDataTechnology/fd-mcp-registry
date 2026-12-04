@@ -122,6 +122,7 @@ from registry.core.config import settings
 from registry.exceptions import UrlValidationError
 from registry.repositories.factory import get_scope_repository, get_server_repository
 from registry.services.patch_key_service import PATCH_KEY_PREFIX
+
 # grant_accept is imported lazily (flat-in-container vs packaged-in-repo split);
 # the /validate grant branch does the try/except-ImportError dance itself.
 from registry.utils.logging_setup import setup_logging as _setup_logging
@@ -867,9 +868,6 @@ async def _tenant_upstream_for(request: "Request", validation_result: dict) -> s
         return None
 
 
-
-
-
 def _attach_generic_proxy_token(
     request: "Request",
     response: "JSONResponse",
@@ -1211,10 +1209,9 @@ PATCH_KEY_AUTH_ENABLED: bool = bool(getattr(settings, "patch_key_auth_enabled", 
 # other credential (IdP JWT, self-signed, patch key, static token) skips this
 # branch unchanged — the prefix gates it exactly like PATCH_KEY_PREFIX.
 SUB2API_KEY_PREFIX: str = (os.environ.get("SUB2API_KEY_PREFIX", "sk-") or "sk-").strip()
-SUB2API_KEY_AUTH_ENABLED: bool = (
-    os.environ.get("SUB2API_KEY_AUTH_ENABLED", "true").strip().lower()
-    in ("1", "true", "yes", "on")
-)
+SUB2API_KEY_AUTH_ENABLED: bool = os.environ.get(
+    "SUB2API_KEY_AUTH_ENABLED", "true"
+).strip().lower() in ("1", "true", "yes", "on")
 # Scopes granted to every sk- caller (space or comma separated). Empty => the
 # sk- caller has no scopes and is gated out of any scope-guarded face (safe
 # default; deployment sets this to the line faces' required scope).
@@ -1226,6 +1223,8 @@ SUB2API_KEY_AUTH_ENABLED: bool = (
 SUB2API_KEY_SCOPES: list[str] = [
     s for s in re.split(r"[\s,]+", os.environ.get("SUB2API_KEY_SCOPES", "")) if s
 ]
+
+
 # Per-customer scopes: JSON object mapping a sub2api user id (the resolved
 # holder) to the scope list that caller alone receives, ADDED to the global list
 # above. This is the seam a customer-isolating line uses, because the global
@@ -1244,14 +1243,11 @@ def _parse_caller_scopes(raw: str | None) -> dict[str, list[str]]:
     try:
         doc = json.loads(text)
     except ValueError:
-        logging.error(
-            "SUB2API_KEY_CALLER_SCOPES is not valid JSON; no per-customer scopes granted"
-        )
+        logging.error("SUB2API_KEY_CALLER_SCOPES is not valid JSON; no per-customer scopes granted")
         return {}
     if not isinstance(doc, dict):
         logging.error(
-            "SUB2API_KEY_CALLER_SCOPES must be a JSON object of {user_id: [scopes]}; "
-            "ignoring"
+            "SUB2API_KEY_CALLER_SCOPES must be a JSON object of {user_id: [scopes]}; ignoring"
         )
         return {}
     out: dict[str, list[str]] = {}
@@ -1270,7 +1266,6 @@ def _parse_caller_scopes(raw: str | None) -> dict[str, list[str]]:
 SUB2API_KEY_CALLER_SCOPES: dict[str, list[str]] = _parse_caller_scopes(
     os.environ.get("SUB2API_KEY_CALLER_SCOPES")
 )
-
 
 
 # ---------------------------------------------------------------------------
@@ -2754,7 +2749,6 @@ def _is_sse_content_type(content_type: str) -> bool:
     return "text/event-stream" in (content_type or "").lower()
 
 
-
 def _emit_gateway_ledger_event(
     *,
     bearer_request,
@@ -4115,10 +4109,7 @@ def _egress_pool_details(pool) -> tuple[dict[str, int], float]:
         key = f'{{origin="{_label_escape(target)}",state="{state}"}}'
         detail[key] = detail.get(key, 0) + 1
 
-    busy_origins = {
-        raw
-        for raw in _busy_origins(pool)
-    }
+    busy_origins = set(_busy_origins(pool))
     for gone in set(_BUSY_SINCE) - busy_origins:
         # Draining between scrapes means the busy connections were real work, not
         # a leak; drop the clock so the value falls back to zero.
@@ -4733,7 +4724,9 @@ async def validate_request(request: Request):
                     except Sub2ApiUnavailable as exc:
                         # Billing plane down/ambiguous infra: retryable, not 401.
                         logger.error("sub2api key auth unavailable: %s", exc)
-                        raise _refusal_exception(503, "Billing plane temporarily unavailable") from exc
+                        raise _refusal_exception(
+                            503, "Billing plane temporarily unavailable"
+                        ) from exc
                     except Sub2ApiKeyRejected as exc:
                         logger.warning("sub2api key rejected: %s", exc.reason)
                         raise _refusal_exception(
@@ -5036,7 +5029,14 @@ async def validate_request(request: Request):
         user_groups = validation_result.get("groups", [])
         auth_method = validation_result.get("method", "")
         existing_scopes = validation_result.get("scopes", []) or []
-        if user_groups and auth_method in ["keycloak", "entra", "cognito", "okta", "auth0", "logto"]:
+        if user_groups and auth_method in [
+            "keycloak",
+            "entra",
+            "cognito",
+            "okta",
+            "auth0",
+            "logto",
+        ]:
             # Map IdP groups to scopes using the group mappings (query DocumentDB)
             user_scopes = await map_groups_to_scopes(user_groups)
             # Log counts only: group names are organizational PII (Entra groups
@@ -9196,11 +9196,11 @@ async def mcp_proxy(
     # Runs only for grant callers and only when the plane is on.
     if claims.get("auth_method") == "grant":
         try:
-            from grant_budget import enforce_grant_budget
             from grant_accept import grant_claims_from_request
+            from grant_budget import enforce_grant_budget
         except ImportError:
-            from auth_server.grant_budget import enforce_grant_budget
             from auth_server.grant_accept import grant_claims_from_request
+            from auth_server.grant_budget import enforce_grant_budget
 
         _grant_claims = grant_claims_from_request(request)
         if _grant_claims:
@@ -9582,9 +9582,7 @@ async def mcp_proxy(
     if not egress_token_injected and vend and vend.get("backend_auth_header"):
         inject_header = vend["backend_auth_header"]
         forward_headers = {
-            k: v
-            for k, v in forward_headers.items()
-            if k.lower() != str(inject_header).lower()
+            k: v for k, v in forward_headers.items() if k.lower() != str(inject_header).lower()
         }
         forward_headers[inject_header] = vend["backend_auth_value"]
         egress_token_injected = True

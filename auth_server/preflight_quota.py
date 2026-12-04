@@ -86,7 +86,7 @@ import json
 import logging
 import os
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -132,9 +132,7 @@ _INSUFFICIENT_CODES = frozenset(
 )
 
 #: readUser ``status`` values that mean the account must not be served.
-_BLOCKED_USER_STATUSES = frozenset(
-    {"disabled", "banned", "locked", "suspended", "inactive"}
-)
+_BLOCKED_USER_STATUSES = frozenset({"disabled", "banned", "locked", "suspended", "inactive"})
 
 #: Verdict constants.
 _ALLOW = "allow"
@@ -145,8 +143,7 @@ _INSUFFICIENT_ERROR_CODE = "INSUFFICIENT_BALANCE"
 _UNAVAILABLE_ERROR_CODE = "BILLING_UNAVAILABLE"
 
 _INSUFFICIENT_MESSAGE_ZH = (
-    "额度不足：该账户的余额或消费窗额度已耗尽，请充值后重试"
-    "（如认为有误请联系平台管理员）"
+    "额度不足：该账户的余额或消费窗额度已耗尽，请充值后重试（如认为有误请联系平台管理员）"
 )
 _UNAVAILABLE_MESSAGE_ZH = "计费服务暂时不可用，请稍后重试（fail-closed 保护中）"
 
@@ -349,7 +346,7 @@ def _write_audit_event(
     target_kind: str,
 ) -> None:
     event = {
-        "ts": datetime.now(timezone.utc).isoformat(),
+        "ts": datetime.now(UTC).isoformat(),
         "event": "mcp_preflight_quota",
         "caller": caller,
         "server": server,
@@ -426,7 +423,10 @@ async def _probe_key(base: str, target: str) -> tuple[str, str]:
 
     code = _insufficient_from_body(doc)
     if response.status_code == 402 or code:
-        return _INSUFFICIENT, f"sub2api code={code or 'INSUFFICIENT_BALANCE'} (HTTP {response.status_code})"
+        return (
+            _INSUFFICIENT,
+            f"sub2api code={code or 'INSUFFICIENT_BALANCE'} (HTTP {response.status_code})",
+        )
     if 300 <= response.status_code < 400:
         # Unfollowed redirect from the billing base: a misconfigured
         # SUB2API_BASE, not an account verdict.
