@@ -806,9 +806,7 @@ class TestServerPutVisibility:
             svc.get_server_info = AsyncMock(side_effect=[existing, existing])
             svc.update_server = AsyncMock(return_value=True)
 
-            response = client.put(
-                "/servers/test-server", json=_valid_put_body(visibility="privte")
-            )
+            response = client.put("/servers/test-server", json=_valid_put_body(visibility="privte"))
 
         assert response.status_code == 400
         assert "visibility" in response.json()["detail"].lower()

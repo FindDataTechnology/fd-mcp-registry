@@ -172,9 +172,7 @@ def test_register_unknown_visibility_rejected(client, monkeypatch):
     monkeypatch.setattr(
         "registry.api.vendor_lane_routes.server_service.register_server", register_mock
     )
-    monkeypatch.setattr(
-        "registry.api.vendor_lane_routes.check_registration_gate", AsyncMock()
-    )
+    monkeypatch.setattr("registry.api.vendor_lane_routes.check_registration_gate", AsyncMock())
     r = client.post(
         "/api/vendor-servers/register",
         json={
@@ -218,9 +216,7 @@ def test_register_group_restricted_without_groups_rejected(client, monkeypatch):
     monkeypatch.setattr(
         "registry.api.vendor_lane_routes.server_service.register_server", register_mock
     )
-    monkeypatch.setattr(
-        "registry.api.vendor_lane_routes.check_registration_gate", AsyncMock()
-    )
+    monkeypatch.setattr("registry.api.vendor_lane_routes.check_registration_gate", AsyncMock())
     r = client.post(
         "/api/vendor-servers/register",
         json={

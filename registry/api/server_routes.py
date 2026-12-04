@@ -2152,8 +2152,7 @@ async def internal_register_service(
             content={
                 "error": "Invalid visibility",
                 "reason": (
-                    "visibility must be one of: "
-                    + ", ".join(sorted(VALID_VISIBILITY_VALUES))
+                    "visibility must be one of: " + ", ".join(sorted(VALID_VISIBILITY_VALUES))
                 ),
             },
         )

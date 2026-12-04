@@ -716,9 +716,7 @@ class TestServerPatchVisibility:
             svc.get_server_info = AsyncMock(side_effect=[existing, existing])
             svc.update_server = AsyncMock(return_value=True)
 
-            response = client.patch(
-                "/servers/test-server", json={"visibility": "privte"}
-            )
+            response = client.patch("/servers/test-server", json={"visibility": "privte"})
 
         assert response.status_code == 400
         assert "visibility" in response.json()["detail"].lower()
@@ -742,9 +740,7 @@ class TestServerPatchVisibility:
             svc.get_server_info = AsyncMock(side_effect=[existing, existing])
             svc.update_server = AsyncMock(return_value=True)
 
-            response = client.patch(
-                "/servers/test-server", json={"visibility": "internal"}
-            )
+            response = client.patch("/servers/test-server", json={"visibility": "internal"})
 
         assert response.status_code == 200
         assert svc.update_server.call_args.args[1]["visibility"] == "private"
