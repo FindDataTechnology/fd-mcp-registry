@@ -73,9 +73,7 @@ def test_caller_scopes_are_per_holder(monkeypatch):
 
     monkeypatch.setattr(sub2api_key_auth, "resolve_sk_caller", _holder)
     monkeypatch.setattr(server, "SUB2API_KEY_SCOPES", ["mcp-sentiment-execute"])
-    monkeypatch.setattr(
-        server, "SUB2API_KEY_CALLER_SCOPES", {"72": ["mcp-wire-execute"]}
-    )
+    monkeypatch.setattr(server, "SUB2API_KEY_CALLER_SCOPES", {"72": ["mcp-wire-execute"]})
     # The registry-scope lookup needs Mongo; this test is about the scope LIST
     # built here, not about registry authorization.
     monkeypatch.setattr(server, "validate_server_tool_access", _allow)
@@ -92,9 +90,7 @@ def test_other_holder_does_not_get_another_callers_scope(monkeypatch):
 
     monkeypatch.setattr(sub2api_key_auth, "resolve_sk_caller", _holder)
     monkeypatch.setattr(server, "SUB2API_KEY_SCOPES", ["mcp-sentiment-execute"])
-    monkeypatch.setattr(
-        server, "SUB2API_KEY_CALLER_SCOPES", {"72": ["mcp-wire-execute"]}
-    )
+    monkeypatch.setattr(server, "SUB2API_KEY_CALLER_SCOPES", {"72": ["mcp-wire-execute"]})
     monkeypatch.setattr(server, "validate_server_tool_access", _allow)
     r = _validate(TestClient(app))
     assert r.status_code == 200, r.text

@@ -99,17 +99,11 @@ class SpineReplicaStore:
                 self._conn.execute("DELETE FROM spine_skills")
                 self._conn.executemany(
                     "INSERT INTO spine_mcp_servers (id, payload, updated_at) VALUES (?, ?, ?)",
-                    [
-                        (str(row.get("id")), json.dumps(row), _row_ts(row))
-                        for row in mcp_rows
-                    ],
+                    [(str(row.get("id")), json.dumps(row), _row_ts(row)) for row in mcp_rows],
                 )
                 self._conn.executemany(
                     "INSERT INTO spine_skills (id, payload, updated_at) VALUES (?, ?, ?)",
-                    [
-                        (str(row.get("name")), json.dumps(row), _row_ts(row))
-                        for row in skill_rows
-                    ],
+                    [(str(row.get("name")), json.dumps(row), _row_ts(row)) for row in skill_rows],
                 )
                 self._conn.execute(
                     "UPDATE spine_sync_state SET as_of = ?, pulled_at = ?, stale = 0, "
@@ -133,9 +127,7 @@ class SpineReplicaStore:
                 (error[:500],),
             )
             self._conn.commit()
-            logger.warning(
-                "Spine replica pull failed (replica stays last-good, stale): %s", error
-            )
+            logger.warning("Spine replica pull failed (replica stays last-good, stale): %s", error)
 
     def status(self) -> dict[str, Any]:
         """Replica freshness/sync state for the health surface.

@@ -293,7 +293,11 @@ def mcp_doc_to_upsert_entry(doc: dict[str, Any]) -> dict[str, Any]:
         "groups": doc.get("allowed_groups"),
         "is_enabled": bool(doc.get("is_enabled", False)),
     }
-    return {key: value for key, value in entry.items() if value is not None or key in _NULLABLE_MCP_ENTRY}
+    return {
+        key: value
+        for key, value in entry.items()
+        if value is not None or key in _NULLABLE_MCP_ENTRY
+    }
 
 
 _NULLABLE_MCP_ENTRY = frozenset(
@@ -476,7 +480,11 @@ def skill_card_to_upsert_entry(card_dict: dict[str, Any]) -> dict[str, Any]:
         "groups": card_dict.get("allowed_groups"),
         "is_enabled": bool(card_dict.get("is_enabled", True)),
     }
-    return {key: value for key, value in entry.items() if value is not None or key in _NULLABLE_SKILL_ENTRY}
+    return {
+        key: value
+        for key, value in entry.items()
+        if value is not None or key in _NULLABLE_SKILL_ENTRY
+    }
 
 
 _NULLABLE_SKILL_ENTRY = frozenset(

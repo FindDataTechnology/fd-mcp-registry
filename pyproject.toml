@@ -233,7 +233,11 @@ select = ["E", "W", "F", "I", "B", "C4", "UP"]
 # F821 (undefined name) is intentionally NOT ignored: it catches type names used
 # in annotations but never imported, which break typing.get_type_hints(), mypy,
 # and IDE navigation even when they do not crash at runtime (see #1654).
-ignore = ["E501", "B008", "B904", "B019", "C401", "B007", "E402", "F841", "F823", "E722", "F811", "W293", "W291"]
+# UP042 (replace-str-enum) is exempt: the 21 `(str, Enum)` classes predate this
+# rule and switching them to StrEnum changes `str(member)` / `format(member)`
+# from "Class.MEMBER" to the bare value, which is a behavior change worth its
+# own migration rather than a lint fix.
+ignore = ["E501", "B008", "B904", "B019", "C401", "B007", "E402", "F841", "F823", "E722", "F811", "W293", "W291", "UP042"]
 
 [tool.ruff.format]
 quote-style = "double"

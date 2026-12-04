@@ -57,8 +57,10 @@ def run_retention(*, retention_days: int | None = None, actor: str, reason: str)
     """
     import psycopg
 
-    days = retention_days if retention_days is not None else int(
-        os.getenv("LEDGER_RETENTION_DAYS", DEFAULT_RETENTION_DAYS)
+    days = (
+        retention_days
+        if retention_days is not None
+        else int(os.getenv("LEDGER_RETENTION_DAYS", DEFAULT_RETENTION_DAYS))
     )
     cut_before = datetime.now(UTC) - timedelta(days=days)
 

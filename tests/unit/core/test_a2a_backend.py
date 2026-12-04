@@ -25,7 +25,9 @@ def judge(proxy_pass_url=None, url=None, hosts=GW):
 
 
 def test_proxy_pass_url_wins_when_present():
-    v = judge(proxy_pass_url="http://100.64.0.14:8909", url="https://mcp.finddatatech.cloud/agent/x/")
+    v = judge(
+        proxy_pass_url="http://100.64.0.14:8909", url="https://mcp.finddatatech.cloud/agent/x/"
+    )
     assert v.status == BACKEND_OK
     assert v.url == "http://100.64.0.14:8909"
 
@@ -68,7 +70,7 @@ def test_same_host_different_port_is_a_different_endpoint():
     assert judge(url="http://localhost:8000/agent/x", hosts=hosts).status == BACKEND_SELF_LOOP
 
 
-def test_default_port_is_normalized(): 
+def test_default_port_is_normalized():
     # `https://gw` and `https://gw:443` are the same endpoint.
     hosts = gateway_hosts("https://gw.example.com")
     assert judge(url="https://gw.example.com:443/agent/x", hosts=hosts).status == BACKEND_SELF_LOOP
@@ -78,7 +80,10 @@ def test_default_port_is_normalized():
 
 def test_an_alias_is_also_the_gateway():
     hosts = gateway_hosts("https://mcp.finddatatech.cloud", ["https://registry.internal.example"])
-    assert judge(url="https://registry.internal.example/agent/x", hosts=hosts).status == BACKEND_SELF_LOOP
+    assert (
+        judge(url="https://registry.internal.example/agent/x", hosts=hosts).status
+        == BACKEND_SELF_LOOP
+    )
     # A non-gateway host stays ok even with aliases declared.
     assert judge(url="http://10.0.0.5:8899", hosts=hosts).status == BACKEND_OK
 
@@ -90,10 +95,16 @@ def test_case_and_scheme_are_not_identity_but_a_nondefault_port_is():
     # implementation: comparing hostname alone (which drops the port) flagged
     # `localhost:9000` as the gateway at `localhost:8000`, and two agents on one
     # machine would all have been "self-loops".
-    assert judge(url="http://mcp.finddatatech.cloud:18080/agent/x", hosts=hosts).status == BACKEND_OK
+    assert (
+        judge(url="http://mcp.finddatatech.cloud:18080/agent/x", hosts=hosts).status == BACKEND_OK
+    )
     # Same host and no port: that IS the gateway, whatever the scheme.
-    assert judge(url="http://mcp.finddatatech.cloud/agent/x", hosts=hosts).status == BACKEND_SELF_LOOP
-    assert judge(url="https://mcp.finddatatech.cloud/agent/x", hosts=hosts).status == BACKEND_SELF_LOOP
+    assert (
+        judge(url="http://mcp.finddatatech.cloud/agent/x", hosts=hosts).status == BACKEND_SELF_LOOP
+    )
+    assert (
+        judge(url="https://mcp.finddatatech.cloud/agent/x", hosts=hosts).status == BACKEND_SELF_LOOP
+    )
 
 
 def test_trailing_slash_is_normalized():
@@ -122,6 +133,7 @@ def test_gateway_hosts_empty_when_registry_url_unset():
 # function. These pin that the production shape lands in the same class at all
 # three sites.
 
+
 def test_production_shape_lands_in_self_loop_everywhere():
     """No proxy_pass_url + gateway url ⇒ self_loop, whoever asks."""
     hosts = gateway_hosts("https://mcp.finddatatech.cloud")
@@ -141,8 +153,12 @@ def test_three_classes_are_distinguishable_in_one_pass():
     hosts = gateway_hosts("https://gw.example.com")
     verdicts = [
         resolve_backend_address(proxy_pass_url=None, url=None, gateway_hosts=hosts),
-        resolve_backend_address(proxy_pass_url=None, url="https://gw.example.com/agent/x", gateway_hosts=hosts),
-        resolve_backend_address(proxy_pass_url="http://10.0.0.5:8899", url=None, gateway_hosts=hosts),
+        resolve_backend_address(
+            proxy_pass_url=None, url="https://gw.example.com/agent/x", gateway_hosts=hosts
+        ),
+        resolve_backend_address(
+            proxy_pass_url="http://10.0.0.5:8899", url=None, gateway_hosts=hosts
+        ),
     ]
     assert [v.status for v in verdicts] == [BACKEND_MISSING, BACKEND_SELF_LOOP, BACKEND_OK]
     # Every non-ok class carries a reason; ok carries none.
@@ -192,6 +208,7 @@ def test_self_loop_error_is_a_value_error_so_existing_handlers_still_catch_it():
 
 
 # ── 1.1 红证：读面契约（改动前无 backend 字段）────────────────────────────────
+
 
 def test_agent_info_exposes_a_three_class_backend_block():
     """The read face must carry `backend`, and only for A2A agents.

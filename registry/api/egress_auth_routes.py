@@ -119,7 +119,7 @@ def _derive_pat_inject_header(server: dict) -> tuple[str, str]:
     return "Authorization", "Bearer "
 
 
-def _consent_with_backend_auth(server: dict | None) -> EgressTokenResponse:
+def _consent_with_backend_auth(server: dict | None) -> "EgressTokenResponse":
     """Consent miss enriched with the server's shared Backend Auth credential.
 
     When the caller has no per-user credential for this server but the server
@@ -1165,8 +1165,7 @@ async def configure_egress_auth(
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", line):
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
-                detail="line_token mode requires target_audience = the line slug "
-                "(e.g. 'wire')",
+                detail="line_token mode requires target_audience = the line slug (e.g. 'wire')",
             )
         server["egress_auth_mode"] = "line_token"
         server["egress_oauth"] = {

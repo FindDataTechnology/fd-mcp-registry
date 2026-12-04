@@ -37,18 +37,17 @@ from registry.api.embeddings_admin_routes import router as embeddings_admin_rout
 from registry.api.export_routes import router as export_router
 from registry.api.federation_export_routes import router as federation_export_router
 from registry.api.federation_routes import router as federation_router
+from registry.api.grant_routes import router as grant_router
 from registry.api.iam_user_groups_routes import router as iam_user_groups_router
 from registry.api.internal_routes import router as internal_router
-from registry.api.surface_report_routes import router as surface_report_router
+from registry.api.ledger_routes import router as ledger_router
 from registry.api.log_routes import router as log_router
 from registry.api.m2m_management_routes import router as m2m_management_router
 from registry.api.management_routes import router as management_router
 from registry.api.okta_m2m_routes import router as okta_m2m_router
 from registry.api.patch_key_routes import router as patch_key_router
-from registry.api.principal_routes import router as principal_router
-from registry.api.grant_routes import router as grant_router
-from registry.api.ledger_routes import router as ledger_router
 from registry.api.peer_management_routes import router as peer_management_router
+from registry.api.principal_routes import router as principal_router
 from registry.api.public_record_routes import router as public_record_router
 from registry.api.rate_limit_routes import router as rate_limit_router
 from registry.api.registry_management_routes import router as registry_management_router
@@ -56,6 +55,7 @@ from registry.api.registry_routes import router as registry_router
 from registry.api.search_routes import router as search_router
 from registry.api.server_routes import router as servers_router
 from registry.api.skill_routes import router as skill_router
+from registry.api.surface_report_routes import router as surface_report_router
 from registry.api.system_routes import router as system_router
 from registry.api.system_routes import set_server_start_time
 from registry.api.vendor_lane_routes import router as vendor_lane_router

@@ -7,11 +7,9 @@ and JWKS export. No network, no DB.
 
 import time
 
-import jwt
 import pytest
 
 from registry.auth.grant import (
-    GRANT_MAX_TTL_SECONDS,
     GrantConfigError,
     GrantSigner,
     GrantVerificationError,
@@ -55,7 +53,9 @@ def test_roundtrip_with_act_and_budget():
         budget={"calls": 500},
         ttl_seconds=600,
     )
-    claims = verify_grant(token, jwks=s.jwks(["svcA"]), expected_aud="svcA", required_scope="line:read")
+    claims = verify_grant(
+        token, jwks=s.jwks(["svcA"]), expected_aud="svcA", required_scope="line:read"
+    )
     assert claims["sub"] == "agent:1"
     assert claims["act"] == {"sub": "user:9"}
     assert claims["tenant"] == "t1"
@@ -66,7 +66,9 @@ def test_roundtrip_with_act_and_budget():
 
 def test_ttl_over_max_rejected():
     with pytest.raises(ValueError):
-        _signer().sign(sub="x", aud="a", scope=[], tenant="t", run="r", budget=None, ttl_seconds=4000)
+        _signer().sign(
+            sub="x", aud="a", scope=[], tenant="t", run="r", budget=None, ttl_seconds=4000
+        )
 
 
 def test_wrong_audience_rejected():
@@ -107,7 +109,9 @@ def test_expired_rejected():
 
 def test_missing_scope_rejected():
     s = _signer()
-    token = s.sign(sub="x", aud="svcA", scope=["line:read"], tenant="t", run="r", budget=None, ttl_seconds=60)
+    token = s.sign(
+        sub="x", aud="svcA", scope=["line:read"], tenant="t", run="r", budget=None, ttl_seconds=60
+    )
     with pytest.raises(GrantVerificationError):
         verify_grant(token, jwks=s.jwks(["svcA"]), expected_aud="svcA", required_scope="line:write")
 
@@ -133,12 +137,16 @@ def test_issuer_check():
 def test_rotation_jwks_serves_old_and_new_generation():
     old = _signer(gen=1)
     new = _signer(gen=2)
-    old_token = old.sign(sub="x", aud="svcA", scope=[], tenant="t", run="r", budget=None, ttl_seconds=60)
+    old_token = old.sign(
+        sub="x", aud="svcA", scope=[], tenant="t", run="r", budget=None, ttl_seconds=60
+    )
     # The new generation's JWKS includes the previous generation's kid, so an
     # old token minted under gen=1 still verifies after the rotation.
     kids = {k["kid"] for k in new.jwks(["svcA"], include_previous=1)["keys"]}
     assert kids == {"svcA:1", "svcA:2"}
     claims = verify_grant(
-        old_token, jwks={"keys": new.jwks(["svcA"], include_previous=1)["keys"]}, expected_aud="svcA"
+        old_token,
+        jwks={"keys": new.jwks(["svcA"], include_previous=1)["keys"]},
+        expected_aud="svcA",
     )
     assert claims["sub"] == "x"

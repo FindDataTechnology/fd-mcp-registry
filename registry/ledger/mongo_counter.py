@@ -16,7 +16,6 @@ Change: establish-agent-principal-plane (task group 3).
 
 import logging
 from datetime import UTC, datetime
-from typing import Any
 
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
@@ -52,9 +51,7 @@ class MongoBudgetCounter:
             "tokens": int(doc.get("tokens", 0)),
         }
 
-    async def consume(
-        self, scope: str, *, rows: int = 0, calls: int = 1, tokens: int = 0
-    ) -> None:
+    async def consume(self, scope: str, *, rows: int = 0, calls: int = 1, tokens: int = 0) -> None:
         from pymongo import ReturnDocument
 
         await self._col.find_one_and_update(

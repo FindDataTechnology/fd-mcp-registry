@@ -59,8 +59,9 @@ async def test_plane_on_returns_keys():
         def get(self):
             return signer
 
-    with patch("registry.core.config.settings", S), patch(
-        "registry.api.grant_routes._SIGNER_CACHE", _Cache()
+    with (
+        patch("registry.core.config.settings", S),
+        patch("registry.api.grant_routes._SIGNER_CACHE", _Cache()),
     ):
         resp = await wellknown_routes.get_grant_jwks(_FakeReq(["fd-cn-report"]))
     import json

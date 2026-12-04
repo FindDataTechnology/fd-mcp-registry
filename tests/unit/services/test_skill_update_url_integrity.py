@@ -52,7 +52,10 @@ async def test_repointing_url_recomputes_content_baseline() -> None:
     service, repo = _service(_existing_skill())
     manifest = SkillResourceManifest()
     integrity = ContentIntegrity(composite_hash="new-composite")
-    validation = {"content_version": "new-version", "content_updated_at": "2026-12-04T00:00:00+00:00"}
+    validation = {
+        "content_version": "new-version",
+        "content_updated_at": "2026-12-04T00:00:00+00:00",
+    }
 
     with (
         patch(
@@ -143,6 +146,4 @@ async def test_transient_discovery_failure_keeps_prior_companions() -> None:
 
     persisted = repo.update.await_args.args[1]
     # The old companion manifest survives instead of being nulled out.
-    assert persisted["resource_manifest"] == existing.resource_manifest.model_dump(
-        mode="json"
-    )
+    assert persisted["resource_manifest"] == existing.resource_manifest.model_dump(mode="json")

@@ -45,6 +45,7 @@ def _get_spine_adapter() -> "Any":
 
     return get_spine_adapter()
 
+
 # Singleton instances
 _server_repo: ServerRepositoryBase | None = None
 _agent_repo: AgentRepositoryBase | None = None

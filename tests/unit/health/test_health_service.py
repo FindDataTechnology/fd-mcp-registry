@@ -1765,7 +1765,9 @@ class TestAgentHealthSweep:
     async def test_sweep_marks_a_dead_backend_unhealthy(self, health_service):
         """A backend that no longer answers flips the row and marks nginx dirty."""
         agent = self._agent(status="healthy")
-        probe = AsyncMock(return_value={"status": "unhealthy", "last_checked": "2026-12-01T00:00:00Z"})
+        probe = AsyncMock(
+            return_value={"status": "unhealthy", "last_checked": "2026-12-01T00:00:00Z"}
+        )
         update = AsyncMock()
 
         with (
@@ -1834,7 +1836,9 @@ class TestAgentHealthSweep:
     async def test_one_bad_probe_does_not_stop_the_sweep(self, health_service):
         """A probe that raises must not abandon the remaining agents."""
         good = self._agent(status="healthy")
-        probe = AsyncMock(side_effect=[RuntimeError("boom"), {"status": "unhealthy", "last_checked": "t"}])
+        probe = AsyncMock(
+            side_effect=[RuntimeError("boom"), {"status": "unhealthy", "last_checked": "t"}]
+        )
         update = AsyncMock()
 
         with (
@@ -1895,7 +1899,9 @@ class TestAgentHealthDebounce:
 
             await health_service._perform_agent_health_checks()
 
-        assert update.await_args.args[1]["health_status"] == "healthy", "kept until the failure repeats"
+        assert update.await_args.args[1]["health_status"] == "healthy", (
+            "kept until the failure repeats"
+        )
         scheduler.mark_dirty.assert_not_called()
 
     @pytest.mark.asyncio

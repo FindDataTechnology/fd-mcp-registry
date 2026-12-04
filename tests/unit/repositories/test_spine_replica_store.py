@@ -26,7 +26,7 @@ _MCP_ROW: dict[str, Any] = {
     "license": "MIT",
     "provider_organization": "finddata",
     "deployment": "remote",
-    "metadata": {"credential_ref": "lex", "annotations": {"zh-CN": "法"},"surface": {}},
+    "metadata": {"credential_ref": "lex", "annotations": {"zh-CN": "法"}, "surface": {}},
     "visibility": "public",
     "groups": [],
     "is_enabled": 1,
@@ -96,9 +96,7 @@ class TestReplicaSnapshot:
         store.replace_snapshot([_MCP_ROW], [], as_of=1)
         broken = [{"id": "/bad", "tool_list": "not-a-jsonable-object-set"}]
         with pytest.raises(TypeError):
-            store.replace_snapshot(
-                [{"id": object()}], broken, as_of=2
-            )
+            store.replace_snapshot([{"id": object()}], broken, as_of=2)
         # last-good intact
         assert store.get_mcp_row("/law-bench") is not None
         assert store.status()["stale"] == 0

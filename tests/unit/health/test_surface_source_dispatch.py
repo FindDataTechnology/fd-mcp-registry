@@ -28,8 +28,7 @@ async def test_self_report_entry_is_never_probed(monkeypatch):
     class FakeSS:
         async def get_server_info(self, path, *args, **kwargs):
             return {
-                "/self": {"proxy_pass_url": "http://up/self",
-                          "surface_source": "self_report"},
+                "/self": {"proxy_pass_url": "http://up/self", "surface_source": "self_report"},
                 "/probe": {"proxy_pass_url": "http://up/probe"},
             }.get(path)
 
@@ -65,17 +64,20 @@ class _Client:
 @pytest.mark.anyio
 async def test_self_report_short_circuits_single_check(monkeypatch):
     svc = HealthMonitoringService()
-    changed = await svc._check_single_service(_Client(), "/self", {
-        "proxy_pass_url": "http://up/self",
-        "surface_source": "self_report",
-    })
+    changed = await svc._check_single_service(
+        _Client(),
+        "/self",
+        {
+            "proxy_pass_url": "http://up/self",
+            "surface_source": "self_report",
+        },
+    )
     assert changed is False
 
 
 @pytest.mark.anyio
 async def test_probe_entry_is_unchanged(monkeypatch):
     """No surface_source → the probe path runs exactly as before."""
-    import registry.health.service as mod
 
     svc = HealthMonitoringService()
     seen = {}

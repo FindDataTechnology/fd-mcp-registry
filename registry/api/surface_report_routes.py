@@ -144,8 +144,7 @@ async def report_tool_surface(path: str, payload: ToolSurfaceReport, request: Re
             )
     except Exception as e:  # noqa: BLE001 -- the surface write already landed
         logger.warning(
-            f"surface report timestamp write failed for {entry_path} "
-            f"type={type(e).__name__}"
+            f"surface report timestamp write failed for {entry_path} type={type(e).__name__}"
         )
 
     logger.info(

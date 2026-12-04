@@ -11,23 +11,22 @@ from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import urlparse
 
-from registry.core.a2a_backend import gateway_hosts as _gateway_hosts_fn, resolve_backend_address
-
 import httpx
 
 from registry.common.log_redaction import redact_url
 from registry.constants import REGISTRY_CONSTANTS, DeploymentType, HealthStatus
+from registry.core.a2a_backend import gateway_hosts as _gateway_hosts_fn
+from registry.core.a2a_backend import resolve_backend_address
 from registry.schemas.proxy_mixin import _assert_egress_allowed, build_proxy_client_path
 
 from .config import settings
-
 from .endpoint_utils import get_endpoint_url_from_server_info
-from .transport_guard import normalize_transports
 from .metrics import (
     GATEWAY_GENERIC_BLOCKS_DROPPED,
     NGINX_CONFIG_WRITES,
     NGINX_UPDATES_SKIPPED,
 )
+from .transport_guard import normalize_transports
 
 
 #: Hosts that mean "this gateway" for the A2A self-loop judgment

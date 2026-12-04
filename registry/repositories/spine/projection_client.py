@@ -79,8 +79,10 @@ class SpineProjectionClient:
             payload = response.json()
         except ValueError as exc:
             raise SpineProjectionError("projection returned non-JSON body") from exc
-        if not isinstance(payload, dict) or not isinstance(
-            payload.get("mcpServers"), list
-        ) or not isinstance(payload.get("skills"), list):
+        if (
+            not isinstance(payload, dict)
+            or not isinstance(payload.get("mcpServers"), list)
+            or not isinstance(payload.get("skills"), list)
+        ):
             raise SpineProjectionError("projection payload malformed (missing row arrays)")
         return payload

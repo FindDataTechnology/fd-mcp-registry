@@ -28,14 +28,17 @@ class Store:
 
 @pytest.fixture
 def wired(monkeypatch):
-    store = Store({
-        "server_name": "wire-build-mcp",
-        "num_tools": 1,
-        "tool_list": [{"name": "old"}],
-        "surface_report_token_hash": "deadbeef",
-        "backend_auth": {"encrypted": "keep-me"},
-    })
+    store = Store(
+        {
+            "server_name": "wire-build-mcp",
+            "num_tools": 1,
+            "tool_list": [{"name": "old"}],
+            "surface_report_token_hash": "deadbeef",
+            "backend_auth": {"encrypted": "keep-me"},
+        }
+    )
     import registry.services.server_service as server_mod
+
     monkeypatch.setattr(server_mod, "server_service", store)
     scopes = []
 
@@ -43,6 +46,7 @@ def wired(monkeypatch):
         scopes.append((path, name, list(tools)))
 
     import registry.services.scope_service as scope_mod
+
     monkeypatch.setattr(scope_mod, "update_server_scopes", fake_scopes)
     return store, scopes
 
@@ -55,12 +59,10 @@ async def test_unchanged_surface_is_a_no_op(wired):
     async def bc(path=None):
         broadcasts.append(path)
 
-    result = await mod.apply_tool_surface(
-        "/wire-build-mcp", [{"name": "old"}], broadcast=bc
-    )
+    result = await mod.apply_tool_surface("/wire-build-mcp", [{"name": "old"}], broadcast=bc)
 
     assert result == {"updated": False, "num_tools": 1, "reason": "unchanged"}
-    assert store.writes == []          # no write, no scope churn, no broadcast
+    assert store.writes == []  # no write, no scope churn, no broadcast
     assert scopes == []
     assert broadcasts == []
 
@@ -121,6 +123,7 @@ async def test_version_change_tracks_previous(wired):
 async def test_missing_entry_is_reported_not_written(monkeypatch):
     store = Store(None)
     import registry.services.server_service as server_mod
+
     monkeypatch.setattr(server_mod, "server_service", store)
 
     result = await mod.apply_tool_surface("/nope", [{"name": "a"}])

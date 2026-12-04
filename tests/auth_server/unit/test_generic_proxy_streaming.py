@@ -381,6 +381,7 @@ class TestStreamingIdempotentCleanup:
         assert sem._value == 2
         assert client.closed is True
 
+
 # ---------------------------------------------------------------------------
 # _read_bounded must not wait for an SSE upstream to close.
 #
@@ -428,9 +429,7 @@ async def test_read_bounded_returns_on_first_sse_event_without_waiting():
     response = _NeverEndingSSEResponse(body)
 
     start = asyncio.get_running_loop().time()
-    out = await asyncio.wait_for(
-        server_module._read_bounded(response, 1024 * 1024), timeout=5.0
-    )
+    out = await asyncio.wait_for(server_module._read_bounded(response, 1024 * 1024), timeout=5.0)
     elapsed = asyncio.get_running_loop().time() - start
 
     assert out.startswith(b"event: message")

@@ -90,9 +90,7 @@ def test_normalize_none_value_is_none():
 
 
 def test_normalize_bare_string_is_single_element_list():
-    assert normalize_transports(
-        {"supported_transports": "streamable-http"}
-    ) == ["streamable-http"]
+    assert normalize_transports({"supported_transports": "streamable-http"}) == ["streamable-http"]
 
 
 def test_normalize_empty_string_is_none():
@@ -104,9 +102,10 @@ def test_normalize_empty_list_is_none():
 
 
 def test_normalize_normal_array_passthrough():
-    assert normalize_transports(
-        {"supported_transports": ["streamable-http", "sse"]}
-    ) == ["streamable-http", "sse"]
+    assert normalize_transports({"supported_transports": ["streamable-http", "sse"]}) == [
+        "streamable-http",
+        "sse",
+    ]
 
 
 def test_normalize_non_list_type_is_none():
@@ -120,6 +119,6 @@ def test_normalize_never_mutates_input():
 
 
 def test_normalize_filters_non_string_items():
-    assert normalize_transports(
-        {"supported_transports": ["streamable-http", 7, None]}
-    ) == ["streamable-http"]
+    assert normalize_transports({"supported_transports": ["streamable-http", 7, None]}) == [
+        "streamable-http"
+    ]

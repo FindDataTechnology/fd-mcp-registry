@@ -72,9 +72,7 @@ def _derive_private_key(seed: bytes, aud: str, generation: int) -> ed25519.Ed255
 
 
 def _ed25519_public_jwk(public_key: ed25519.Ed25519PublicKey, kid: str) -> dict[str, Any]:
-    raw = public_key.public_bytes(
-        serialization.Encoding.Raw, serialization.PublicFormat.Raw
-    )
+    raw = public_key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
     import base64
 
     x = base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
@@ -97,9 +95,7 @@ class GrantSigner:
 
         seed_b64 = getattr(settings, "grant_master_seed", "") or ""
         if not seed_b64:
-            raise GrantConfigError(
-                "GRANT_MASTER_SEED is not set; the grant plane cannot sign"
-            )
+            raise GrantConfigError("GRANT_MASTER_SEED is not set; the grant plane cannot sign")
         import base64
 
         try:

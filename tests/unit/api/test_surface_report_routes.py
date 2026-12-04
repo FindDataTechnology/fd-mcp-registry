@@ -33,12 +33,22 @@ class FakeServerService:
 
 @pytest.fixture
 def client(monkeypatch):
-    svc = FakeServerService({
-        "/wire-build-mcp": {"server_name": "wire-build-mcp", "num_tools": 15,
-                            "tool_list": [{"name": "old_tool"}], "surface_source": "self_report"},
-        "/other-mcp": {"server_name": "other", "num_tools": 1,
-                       "tool_list": [{"name": "x"}], "surface_source": "self_report"},
-    })
+    svc = FakeServerService(
+        {
+            "/wire-build-mcp": {
+                "server_name": "wire-build-mcp",
+                "num_tools": 15,
+                "tool_list": [{"name": "old_tool"}],
+                "surface_source": "self_report",
+            },
+            "/other-mcp": {
+                "server_name": "other",
+                "num_tools": 1,
+                "tool_list": [{"name": "x"}],
+                "surface_source": "self_report",
+            },
+        }
+    )
     token, updated = mod.issue_surface_token(svc.entries["/wire-build-mcp"])
     svc.entries["/wire-build-mcp"] = updated
     other_token, other_updated = mod.issue_surface_token(svc.entries["/other-mcp"])
@@ -64,7 +74,9 @@ def client(monkeypatch):
     async def fake_broadcast(path=None):
         broadcasts.append(path)
 
-    monkeypatch.setattr(mod.health_service, "broadcast_health_update", fake_broadcast, raising=False)
+    monkeypatch.setattr(
+        mod.health_service, "broadcast_health_update", fake_broadcast, raising=False
+    )
 
     app = FastAPI()
     app.include_router(mod.router, prefix="/api")
@@ -73,14 +85,16 @@ def client(monkeypatch):
 
 def test_legal_report_writes_full_surface(client):
     c, svc, token, _other, written, broadcasts = client
-    r = c.post("/api/surface-report/servers/wire-build-mcp/tool-list",
-               headers={"Authorization": f"Bearer {token}"},
-               json={"tools": [{"name": "a"}, {"name": "b"}], "surface_version": "sha-9"})
+    r = c.post(
+        "/api/surface-report/servers/wire-build-mcp/tool-list",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"tools": [{"name": "a"}, {"name": "b"}], "surface_version": "sha-9"},
+    )
     assert r.status_code == 200, r.text
     assert written["path"] == "/wire-build-mcp"
     assert written["tools"] == ["a", "b"]
     assert written["version"] == "sha-9"
-    assert written["broadcast"] is True          # scope/broadcast ride the shared writer
+    assert written["broadcast"] is True  # scope/broadcast ride the shared writer
     assert broadcasts == ["/wire-build-mcp"]
 
     body = r.json()
@@ -91,26 +105,31 @@ def test_legal_report_writes_full_surface(client):
 
 def test_token_for_another_path_is_refused(client):
     c, _svc, _token, other_token, written, _b = client
-    r = c.post("/api/surface-report/servers/wire-build-mcp/tool-list",
-               headers={"Authorization": f"Bearer {other_token}"},
-               json={"tools": [{"name": "a"}]})
+    r = c.post(
+        "/api/surface-report/servers/wire-build-mcp/tool-list",
+        headers={"Authorization": f"Bearer {other_token}"},
+        json={"tools": [{"name": "a"}]},
+    )
     assert r.status_code == 403
     assert written == {}
 
 
 def test_missing_token_is_401(client):
     c, _svc, _token, _other, written, _b = client
-    r = c.post("/api/surface-report/servers/wire-build-mcp/tool-list",
-               json={"tools": [{"name": "a"}]})
+    r = c.post(
+        "/api/surface-report/servers/wire-build-mcp/tool-list", json={"tools": [{"name": "a"}]}
+    )
     assert r.status_code == 401
     assert written == {}
 
 
 def test_unknown_path_is_404(client):
     c, _svc, token, _other, written, _b = client
-    r = c.post("/api/surface-report/servers/nope/tool-list",
-               headers={"Authorization": f"Bearer {token}"},
-               json={"tools": [{"name": "a"}]})
+    r = c.post(
+        "/api/surface-report/servers/nope/tool-list",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"tools": [{"name": "a"}]},
+    )
     assert r.status_code == 404
     assert written == {}
 
@@ -126,9 +145,11 @@ def test_repeat_report_is_idempotent_at_the_writer(client, monkeypatch):
         return {"updated": False, "num_tools": len(tool_list), "reason": "unchanged"}
 
     monkeypatch.setattr(mod, "apply_tool_surface", unchanged)
-    r = c.post("/api/surface-report/servers/wire-build-mcp/tool-list",
-               headers={"Authorization": f"Bearer {token}"},
-               json={"tools": [{"name": "a"}]})
+    r = c.post(
+        "/api/surface-report/servers/wire-build-mcp/tool-list",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"tools": [{"name": "a"}]},
+    )
     assert r.status_code == 200
     assert r.json()["updated"] is False
     assert len(calls) == 1
@@ -136,8 +157,10 @@ def test_repeat_report_is_idempotent_at_the_writer(client, monkeypatch):
 
 def test_empty_tool_list_is_rejected(client):
     c, _svc, token, _other, written, _b = client
-    r = c.post("/api/surface-report/servers/wire-build-mcp/tool-list",
-               headers={"Authorization": f"Bearer {token}"},
-               json={"tools": []})
+    r = c.post(
+        "/api/surface-report/servers/wire-build-mcp/tool-list",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"tools": []},
+    )
     assert r.status_code == 422
     assert written == {}

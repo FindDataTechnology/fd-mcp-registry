@@ -34,10 +34,9 @@ from ..auth.asset_permissions import user_has_asset_permission
 from ..auth.csrf import verify_csrf_token_flexible
 from ..auth.dependencies import nginx_proxied_auth
 from ..common.log_redaction import redact_headers, redact_mapping, redact_url
-from ..core.a2a_backend import SelfLoopBackendError, gateway_hosts as _gateway_hosts_fn, resolve_backend_address
+from ..core.a2a_backend import SelfLoopBackendError, resolve_backend_address
+from ..core.a2a_backend import gateway_hosts as _gateway_hosts_fn
 from ..core.config import settings
-
-
 from ..core.metrics import ASSET_ID_SUPPLIED_TOTAL
 from ..exceptions import AssetIdConflictError, UrlValidationError
 from ..repositories.factory import get_search_repository
@@ -117,6 +116,7 @@ def _backend_block_for(agent: Any) -> dict[str, Any]:
         gateway_hosts=request_gateway_hosts(),
     )
     return {"status": verdict.status, "url": verdict.url, "reason": verdict.reason}
+
 
 def get_search_repo() -> SearchRepositoryBase:
     """Get search repository instance."""
@@ -401,8 +401,7 @@ async def _probe_agent_backend_health(
                 status_label = "healthy"
                 detail = f"Reachable via HEAD (HTTP {status_code})"
                 logger.info(
-                    f"Agent health check for {path} succeeded via HEAD ping "
-                    f"(HTTP {status_code})"
+                    f"Agent health check for {path} succeeded via HEAD ping (HTTP {status_code})"
                 )
         except httpx.TimeoutException:
             logger.debug(f"Agent {path} HEAD ping timed out on {redact_url(base_url)}")

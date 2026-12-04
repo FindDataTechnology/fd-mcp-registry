@@ -34,8 +34,8 @@ AND IT MUST NOT CONSULT ``health_status``:
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable
 from urllib.parse import urlparse
 
 BACKEND_OK = "ok"
@@ -158,9 +158,7 @@ class SelfLoopBackendError(ValueError):
     def __init__(self, path: str, verdict: BackendVerdict) -> None:
         self.path = path
         self.verdict = verdict
-        super().__init__(
-            f"agent '{path}' backend points at the gateway itself: {verdict.reason}"
-        )
+        super().__init__(f"agent '{path}' backend points at the gateway itself: {verdict.reason}")
 
 
 def assert_writable_backend(

@@ -125,7 +125,9 @@ class TestExtraAcceptedAudiences:
 
         for raw in (None, "", "  "):
             provider = LogtoProvider(
-                logto_url="https://auth.test", client_id="c", client_secret="s",
+                logto_url="https://auth.test",
+                client_id="c",
+                client_secret="s",
                 extra_accepted_audiences=raw,
             )
             assert provider.extra_accepted_audiences == []

@@ -67,7 +67,9 @@ class GrantVerifier:
     async def _fetch_jwks(self) -> dict[str, Any]:
         params = {"aud": self._aud}
         try:
-            async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
+            async with httpx.AsyncClient(
+                timeout=self._timeout, transport=self._transport
+            ) as client:
                 resp = await client.get(self._jwks_url, params=params)
                 resp.raise_for_status()
                 data = resp.json()

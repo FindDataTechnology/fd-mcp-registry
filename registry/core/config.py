@@ -518,9 +518,7 @@ class Settings(BaseSettings):
     # route. Measured 2026-12-01: 30 of 33 enabled a2a agents had a health
     # check older than 7 days, and 2 of those backends were already dead.
     # Follows health_check_interval_seconds unless overridden; 0 disables.
-    agent_health_check_interval_seconds: int = (
-        0  # 0 = follow health_check_interval_seconds
-    )
+    agent_health_check_interval_seconds: int = 0  # 0 = follow health_check_interval_seconds
     agent_health_check_enabled: bool = True  # set false to keep the old behaviour
 
     # Transient vs dead (2026-12-01, observed on the first production sweep).
@@ -532,8 +530,6 @@ class Settings(BaseSettings):
     # this many consecutive failures; one success clears the count. 1 restores
     # "act on the first probe" behaviour.
     agent_health_check_failures_before_unhealthy: int = 2
-
-
 
     # Supply spine replica mode (add-supply-store-unification, registry side).
     # SPINE_REPLICA_MODE=1 switches the registration repositories (mcp

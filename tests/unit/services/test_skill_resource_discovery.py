@@ -143,9 +143,7 @@ class TestResolveGiteeTreeApi:
     """Gitee serves SKILL.md as /<owner>/<repo>/raw/<ref>/<dir>/SKILL.md."""
 
     def test_raw_url_maps_to_v5_tree_api(self):
-        url = (
-            "https://gitee.com/acme/skills/raw/master/finance/dcf-model/SKILL.md"
-        )
+        url = "https://gitee.com/acme/skills/raw/master/finance/dcf-model/SKILL.md"
         tree_url, project, ref, skill_dir = _resolve_tree_api(url)
         assert tree_url == (
             "https://gitee.com/api/v5/repos/acme/skills/git/trees/master?recursive=1"
@@ -205,13 +203,10 @@ class TestShortRefRawUrls:
 
     def test_short_ref_parsed(self):
         url = (
-            "https://raw.githubusercontent.com/acme/skills/main/"
-            "finance/3-statement-model/SKILL.md"
+            "https://raw.githubusercontent.com/acme/skills/main/finance/3-statement-model/SKILL.md"
         )
         tree_url, project, ref, skill_dir = _resolve_tree_api(url)
-        assert tree_url == (
-            "https://api.github.com/repos/acme/skills/git/trees/main?recursive=1"
-        )
+        assert tree_url == ("https://api.github.com/repos/acme/skills/git/trees/main?recursive=1")
         assert project == "acme/skills"
         assert ref == "main"
         assert skill_dir == "finance/3-statement-model"
@@ -224,10 +219,7 @@ class TestShortRefRawUrls:
 
     def test_refs_heads_form_is_not_read_as_short_ref(self):
         # The refs/heads form must keep winning: "refs" is not a branch name.
-        url = (
-            "https://raw.githubusercontent.com/acme/skills/refs/heads/main/"
-            "x/SKILL.md"
-        )
+        url = "https://raw.githubusercontent.com/acme/skills/refs/heads/main/x/SKILL.md"
         _, _, ref, skill_dir = _resolve_tree_api(url)
         assert ref == "main"
         assert skill_dir == "x"

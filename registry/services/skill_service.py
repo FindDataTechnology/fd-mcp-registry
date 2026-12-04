@@ -311,7 +311,7 @@ def _resolve_gitee_tree_api(
     if len(prefix) != 2:
         return None
     owner, repo = prefix
-    rest = path[idx + len(_GITEE_RAW_MARKER):]
+    rest = path[idx + len(_GITEE_RAW_MARKER) :]
 
     # After the marker: <ref>/<dir...>/SKILL.md. Gitee refs routinely contain
     # slashes, so a slash-bearing ref cannot be told apart from a nested dir

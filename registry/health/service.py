@@ -284,9 +284,7 @@ async def apply_tool_surface(
             new_ver = mcp_server_info["version"]
             if current_mcp_version and current_mcp_version != new_ver:
                 updated_server_info["mcp_server_version_previous"] = current_mcp_version
-                updated_server_info["mcp_server_version_updated_at"] = (
-                    datetime.now(UTC).isoformat()
-                )
+                updated_server_info["mcp_server_version_updated_at"] = datetime.now(UTC).isoformat()
                 written_fields += [
                     "mcp_server_version_previous",
                     "mcp_server_version_updated_at",
@@ -315,9 +313,7 @@ async def apply_tool_surface(
             current_server_info.get("server_name", "Unknown"),
             tool_names,
         )
-        logger.info(
-            f"Updated scopes for {service_path} with {len(tool_names)} discovered tools"
-        )
+        logger.info(f"Updated scopes for {service_path} with {len(tool_names)} discovered tools")
     except Exception as e:
         logger.error(
             f"Failed to update scopes for {service_path} after tool discovery "

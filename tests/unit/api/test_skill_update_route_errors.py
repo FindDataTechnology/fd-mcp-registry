@@ -15,8 +15,8 @@ from fastapi.testclient import TestClient
 
 from registry.api import skill_routes
 from registry.api.skill_routes import router as skill_router
-from registry.auth.dependencies import nginx_proxied_auth
 from registry.auth.csrf import verify_csrf_token_flexible
+from registry.auth.dependencies import nginx_proxied_auth
 from registry.exceptions import SkillUrlValidationError
 from registry.schemas.skill_models import SkillCard
 
@@ -56,9 +56,7 @@ def test_bad_new_url_maps_to_400() -> None:
     service = MagicMock()
     service.get_skill = AsyncMock(return_value=_skill())
     service.update_skill = AsyncMock(
-        side_effect=SkillUrlValidationError(
-            "https://example.com/gone/SKILL.md", "unreachable"
-        )
+        side_effect=SkillUrlValidationError("https://example.com/gone/SKILL.md", "unreachable")
     )
 
     with (

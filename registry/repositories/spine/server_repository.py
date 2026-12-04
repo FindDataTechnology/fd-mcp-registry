@@ -469,9 +469,7 @@ def _matches_operators(actual: Any, conditions: dict[str, Any]) -> bool:
             if (actual is not None) != bool(operand):
                 return False
         else:
-            raise ValueError(
-                f"Unsupported filter operator {operator!r} in spine find_with_filter"
-            )
+            raise ValueError(f"Unsupported filter operator {operator!r} in spine find_with_filter")
     return True
 
 

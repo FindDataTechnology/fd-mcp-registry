@@ -72,9 +72,7 @@ class PrincipalService:
         await self._principals.create_index("tenant_id")
         await self._principals.create_index("owner_principal_id")
         await self._tenants.create_index("id", unique=True)
-        logger.info(
-            "Ensured indexes on %s / %s", PRINCIPALS_COLLECTION, TENANTS_COLLECTION
-        )
+        logger.info("Ensured indexes on %s / %s", PRINCIPALS_COLLECTION, TENANTS_COLLECTION)
 
     # ----- tenants ---------------------------------------------------------
 
@@ -120,17 +118,13 @@ class PrincipalService:
 
     # ----- principals ------------------------------------------------------
 
-    async def register(
-        self, body: PrincipalCreate, *, tenant_id: str | None = None
-    ) -> Principal:
+    async def register(self, body: PrincipalCreate, *, tenant_id: str | None = None) -> Principal:
         tenant = tenant_id or body.tenant_id
         await self.get_tenant(tenant)  # must exist
         if body.type is PrincipalType.AGENT:
             owner = await self._principals.find_one({"id": body.owner_principal_id})
             if owner is None:
-                raise ValueError(
-                    f"owner_principal_id {body.owner_principal_id!r} does not exist"
-                )
+                raise ValueError(f"owner_principal_id {body.owner_principal_id!r} does not exist")
         now = _utcnow()
         doc: dict[str, Any] = {
             "id": body.id,

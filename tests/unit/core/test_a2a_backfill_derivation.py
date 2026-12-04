@@ -34,7 +34,9 @@ GW = gateway_hosts("https://mcp.finddatatech.cloud")
 
 
 def test_a_known_path_derives_its_runner_endpoint(backfill):
-    agent = SimpleNamespace(path="/packs/X/reception", url="https://mcp.finddatatech.cloud/agent/packs/X/reception/")
+    agent = SimpleNamespace(
+        path="/packs/X/reception", url="https://mcp.finddatatech.cloud/agent/packs/X/reception/"
+    )
     out = backfill.derive_backend_for(
         agent, runner_endpoints={"/packs/X/reception": "http://100.64.0.14:8909"}, gateway_hosts=GW
     )
@@ -43,7 +45,9 @@ def test_a_known_path_derives_its_runner_endpoint(backfill):
 
 
 def test_an_unknown_path_is_not_guessed(backfill):
-    agent = SimpleNamespace(path="/packs/X/ghost", url="https://mcp.finddatatech.cloud/agent/packs/X/ghost/")
+    agent = SimpleNamespace(
+        path="/packs/X/ghost", url="https://mcp.finddatatech.cloud/agent/packs/X/ghost/"
+    )
     out = backfill.derive_backend_for(agent, runner_endpoints={}, gateway_hosts=GW)
     assert out["derivable"] is False
     assert out["target"] is None

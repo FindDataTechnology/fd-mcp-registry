@@ -110,7 +110,7 @@ jobs:
     - name: Upload coverage to Codecov
       uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
       with:
-        file: ./coverage.xml
+        files: ./coverage.xml
         flags: unittests
         name: codecov-python-${{ matrix.python-version }}
         fail_ci_if_error: false
@@ -162,17 +162,15 @@ jobs:
 
     - name: Install dependencies
       run: |
-        uv pip install --system ruff
+        uv pip install --system ruff==0.17.6
 
     - name: Run ruff check
       run: |
         ruff check registry/ tests/
-      continue-on-error: true
 
     - name: Run ruff format check
       run: |
         ruff format --check registry/ tests/
-      continue-on-error: true
 
   security:
     name: "Security Check"

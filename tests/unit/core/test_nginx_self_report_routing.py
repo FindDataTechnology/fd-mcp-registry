@@ -73,8 +73,11 @@ async def _render(nginx_service, health, servers, atomic_write):
     The stub emits the same ``location {{ROOT_PATH}}<path>/`` shape the real
     builder produces, so the assertions below still read like nginx output.
     """
+
     def fake_blocks(path, server_info):
-        return [f"""    location {{{{ROOT_PATH}}}}{path}/ {{\n        proxy_pass {server_info["proxy_pass_url"]};\n    }}"""]
+        return [
+            f"""    location {{{{ROOT_PATH}}}}{path}/ {{\n        proxy_pass {server_info["proxy_pass_url"]};\n    }}"""
+        ]
 
     mock_health_service = MagicMock()
     mock_health_service.server_health_status = health
@@ -93,7 +96,9 @@ async def _render(nginx_service, health, servers, atomic_write):
 
     with patch("builtins.open", side_effect=selective_open):
         with patch("registry.health.service.health_service", mock_health_service):
-            with patch.object(nginx_service, "_generate_transport_location_blocks", side_effect=fake_blocks):
+            with patch.object(
+                nginx_service, "_generate_transport_location_blocks", side_effect=fake_blocks
+            ):
                 with patch.object(nginx_service, "get_additional_server_names", return_value=""):
                     with patch.object(nginx_service, "reload_nginx", return_value=True):
                         with patch("os.environ.get", return_value="http://keycloak:8080"):
@@ -149,9 +154,7 @@ async def test_self_reported_entry_is_routed_despite_unknown_health(
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_unknown_health_without_self_report_still_commented(
-    nginx_service, mock_atomic_write
-):
+async def test_unknown_health_without_self_report_still_commented(nginx_service, mock_atomic_write):
     """Control: an ordinary entry with no verdict keeps the old behaviour."""
     servers = {"/plain-mcp": _remote("/plain-mcp")}
     rendered = await _render(

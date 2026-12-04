@@ -230,9 +230,7 @@ class TestInternalEgressTokenRoute:
             egress_auth_mode="line_token",
             egress_oauth={"target_audience": "sentiment", "scopes": ["line:read"]},
         )
-        client = make_client(
-            _claims(auth_method="sub2api-key", egress_user="", sub="78"), server
-        )
+        client = make_client(_claims(auth_method="sub2api-key", egress_user="", sub="78"), server)
         body = _post(client, server_path="fd-sentiment").json()
         assert body["mode"] == "line_token"
         assert body["line_token_name"] == "sentiment"

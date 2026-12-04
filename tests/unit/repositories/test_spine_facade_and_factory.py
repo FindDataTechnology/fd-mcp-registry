@@ -200,7 +200,10 @@ class TestWriteForwarding:
             "allowed_groups": ["lex-ops"],
             "metadata": {"credential_ref": "lex"},
         }
-        assert await repo.update("/law-bench", merged, updated_fields=["server_name", "visibility"]) is True
+        assert (
+            await repo.update("/law-bench", merged, updated_fields=["server_name", "visibility"])
+            is True
+        )
         route, payload = gate.calls[0]
         assert route == "mcp_patch"
         assert payload["id"] == "/law-bench"
@@ -251,7 +254,9 @@ class TestWriteForwarding:
 
     async def test_gate_errors_are_carried_verbatim(self, tmp_path):
         gate = RecordingGate(
-            error=SpineGateError(400, "SUPPLY_UNKNOWN_FIELD", "unknown mcp_servers patch field(s): frobnicate")
+            error=SpineGateError(
+                400, "SUPPLY_UNKNOWN_FIELD", "unknown mcp_servers patch field(s): frobnicate"
+            )
         )
         repo = SpineServerRepository(build_adapter(tmp_path, gate))
         with pytest.raises(SpineGateError) as excinfo:
@@ -344,9 +349,7 @@ class TestFactorySwitch:
                 "get_server_repository",
                 self._real_get_server_repository,
             ),
-            patch.object(
-                factory_module, "get_skill_repository", self._real_get_skill_repository
-            ),
+            patch.object(factory_module, "get_skill_repository", self._real_get_skill_repository),
         ):
             yield
 

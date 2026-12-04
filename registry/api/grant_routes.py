@@ -22,12 +22,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+from registry.auth.dependencies import nginx_proxied_auth
 from registry.auth.grant import (
     GRANT_MAX_TTL_SECONDS,
     GrantConfigError,
     GrantSigner,
 )
-from registry.auth.dependencies import nginx_proxied_auth
 from registry.core.config import settings
 from registry.schemas.principal import PrincipalStatus
 from registry.services.principal_service import (

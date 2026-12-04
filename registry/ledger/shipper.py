@@ -43,7 +43,17 @@ VALUES
 ON CONFLICT (grant_jti, span_id) DO NOTHING
 """
 
-_REQUIRED = ("grant_jti", "span_id", "run", "principal", "tenant", "audience", "tool", "outcome", "ts")
+_REQUIRED = (
+    "grant_jti",
+    "span_id",
+    "run",
+    "principal",
+    "tenant",
+    "audience",
+    "tool",
+    "outcome",
+    "ts",
+)
 
 
 def _coerce_row(event: dict) -> dict:
@@ -145,7 +155,9 @@ def ship_once(dsn: str, sink: str, cursor: str, *, batch: int = 1000) -> int:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Ship gateway ledger JSONL into PostgreSQL.")
     p.add_argument("--dsn", default=os.getenv("LEDGER_PG_DSN", ""))
-    p.add_argument("--sink", default=os.getenv("LEDGER_SINK_PATH", "logs/audit/ledger_events.jsonl"))
+    p.add_argument(
+        "--sink", default=os.getenv("LEDGER_SINK_PATH", "logs/audit/ledger_events.jsonl")
+    )
     p.add_argument("--cursor", default=os.getenv("LEDGER_CURSOR_PATH", ".ledger_cursor"))
     p.add_argument("--once", action="store_true", help="ship one batch and exit")
     p.add_argument("-v", "--verbose", action="store_true")

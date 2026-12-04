@@ -139,6 +139,7 @@ def test_load_invalid_schema_raises_with_path(tmp_path):
         load_face_manifest(p)
     assert "failed schema validation" in str(exc.value)
 
+
 # --------------------------------------------------------------------------
 # Every checked-in face manifest must parse under the schema.
 #

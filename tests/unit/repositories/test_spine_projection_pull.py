@@ -167,9 +167,7 @@ class TestProjectionFeed:
         scheduler = SpineReplicaSyncScheduler(replica, projection, interval_seconds=3600)
 
         # Seed a last-good snapshot, then fail.
-        replica.replace_snapshot(
-            _PROJECTION_PAYLOAD["mcpServers"], [], as_of=1700000000000
-        )
+        replica.replace_snapshot(_PROJECTION_PAYLOAD["mcpServers"], [], as_of=1700000000000)
         assert await scheduler.pull_once() is False
         status = replica.status()
         assert status["stale"] == 1

@@ -1,6 +1,5 @@
 """Unit tests for the per-line 门K line-token mint (capability line-token-mint-at-gateway)."""
 
-
 import jwt as pyjwt
 import pytest
 from cryptography.hazmat.primitives import serialization
