@@ -1600,7 +1600,7 @@ class TestInternalRegister:
         mock_nginx_service,
         mock_health_service,
     ):
-        """"internal" is a documented alias for "private" — must still work."""
+        """The "internal" alias means "private" and must still work."""
         mock_server_service.register_server.return_value = {
             "success": True,
             "message": "Server registered successfully",
